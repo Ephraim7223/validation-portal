@@ -31,6 +31,9 @@ import {
   dispatchMail,
   canonicalPersonnelRole,
   normalizeAccountRole,
+  isAdminRole,
+  formatExportDate,
+  toCsv,
 } from 'src/common/helpers';
 import {
   generateHubID,
@@ -1467,5 +1470,70 @@ export class HubService {
       },
       error: null,
     };
+  }
+
+  async exportHubs(actor: {
+    _id: unknown;
+    role?: string;
+    accountRole?: string;
+  }): Promise<string> {
+    const role = actor?.accountRole || actor?.role;
+    const admin = isAdminRole(role);
+    if (!admin && normalizeAccountRole(role) !== 'hub') {
+      throw new ForbiddenException(
+        'You do not have permission to export hubs',
+      );
+    }
+
+    const hubs = await this.hubModel
+      .find(admin ? {} : { _id: actor._id })
+      .select('-password -otp -otpCreatedAt -secretToken')
+      .lean();
+
+    const headers = [
+      'Hub name',
+      'Hub ID',
+      'Email',
+      'Phone',
+      'Category',
+      'Address',
+      'TIN',
+      'Verified',
+      'Paid',
+      'Paid at',
+      'Expiry date',
+      'Suspended',
+      'Registered',
+      'Members',
+    ];
+
+    const rows = await Promise.all(
+      hubs.map(async (hub) => {
+        const members = await this.userModel.countDocuments({
+          hub: hub._id,
+          isDeleted: { $ne: true },
+        });
+        const active = this.subscriptionIsActive(hub);
+        const expiry = active ? this.subscriptionExpiry(hub.paidAt) : null;
+        return {
+          'Hub name': hub.hubName || '',
+          'Hub ID': hub.hubId || '',
+          Email: hub.email || '',
+          Phone: hub.phone || '',
+          Category: hub.category || '',
+          Address: hub.address || '',
+          TIN: hub.TIN || '',
+          Verified: hub.isVerified ? 'Yes' : 'No',
+          Paid: active ? 'Yes' : 'No',
+          'Paid at': formatExportDate(hub.paidAt),
+          'Expiry date': expiry ? formatExportDate(expiry) : '',
+          Suspended: hub.isSuspended ? 'Yes' : 'No',
+          Registered: formatExportDate(hub.createdAt),
+          Members: members,
+        };
+      }),
+    );
+
+    return toCsv(headers, rows);
   }
 }

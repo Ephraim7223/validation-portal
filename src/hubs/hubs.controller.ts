@@ -18,6 +18,7 @@ import {
   ValidationPipe,
   Query,
   Logger,
+  Res,
 } from '@nestjs/common';
 import { HubService } from './hubs.service';
 import {
@@ -33,7 +34,9 @@ import {
   ApproveUserDto,
   ScheduleInterviewDto,
 } from 'src/users/dto/create-user.dto';
+import { Response } from 'express';
 import { JwtGuard } from 'src/guards';
+import { isAdminRole } from 'src/common/helpers';
 import { ForgotPasswordDto, ResetPasswordDto } from 'src/auth/dto';
 import { IResponse } from 'src/interfaces';
 import {
@@ -376,6 +379,23 @@ export class HubsController {
   async getMe(@Req() req): Promise<IResponse> {
     const hubId = req.user._id;
     return this.hubsService.getMe(hubId);
+  }
+
+  @Get('export')
+  @UseGuards(new JwtGuard(['admin', 'hub']))
+  @ApiBearerAuth('JWT')
+  @ApiOperation({
+    summary: 'Export hubs as CSV',
+    description:
+      'Admins export every hub. A hub exports only its own registration details.',
+  })
+  async exportHubs(@Req() req, @Res() res: Response) {
+    const csv = await this.hubsService.exportHubs(req.user);
+    const ownHubOnly = !isAdminRole(req.user?.accountRole || req.user?.role);
+    const filename = ownHubOnly ? 'hub.csv' : 'hubs.csv';
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(`\uFEFF${csv}`);
   }
 
   // Parametric routes last so they do not shadow static paths above

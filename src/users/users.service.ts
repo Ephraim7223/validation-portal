@@ -25,6 +25,8 @@ import {
   canonicalPersonnelRole,
   isAdminRole,
   normalizeAccountRole,
+  formatExportDate,
+  toCsv,
 } from 'src/common/helpers';
 import {
   digitsOnly,
@@ -710,6 +712,74 @@ export class UserService {
       },
       error: null,
     };
+  }
+
+  async exportUsers(actor: {
+    _id: unknown;
+    role?: string;
+    accountRole?: string;
+  }): Promise<string> {
+    const role = actor?.accountRole || actor?.role;
+    const admin = isAdminRole(role);
+    if (!admin && normalizeAccountRole(role) !== 'hub') {
+      throw new ForbiddenException(
+        'You do not have permission to export members',
+      );
+    }
+
+    const users = await this.userModel
+      .find(admin ? { isDeleted: { $ne: true } } : { hub: actor._id, isDeleted: { $ne: true } })
+      .populate('hub', 'hubName hubId')
+      .select('-qrcode')
+      .lean();
+
+    const headers = [
+      'User ID',
+      'First name',
+      'Last name',
+      'Email',
+      'Phone',
+      'NIN',
+      'Gender',
+      'Date of birth',
+      'Role',
+      'Stack',
+      'Hub',
+      'Hub ID',
+      'Approval',
+      'Active',
+      'Registration date',
+      'Start date',
+      'Expiry date',
+      'Suspension reason',
+    ];
+
+    const rows = users.map((user) => {
+      const hub = user.hub as { hubName?: string; hubId?: string } | null;
+      const expiry = this.membershipExpiry(user);
+      return {
+        'User ID': user.userID || '',
+        'First name': user.firstName || '',
+        'Last name': user.lastName || '',
+        Email: user.email || '',
+        Phone: user.phoneNumber ?? '',
+        NIN: user.NIN ?? '',
+        Gender: user.gender || '',
+        'Date of birth': user.D_O_B || '',
+        Role: user.role || '',
+        Stack: user.Stack || '',
+        Hub: hub?.hubName || '',
+        'Hub ID': hub?.hubId || '',
+        Approval: user.isApproved || '',
+        Active: user.isActive ? 'Yes' : 'No',
+        'Registration date': formatExportDate(user.createdAt),
+        'Start date': formatExportDate(user.start_date),
+        'Expiry date': expiry ? formatExportDate(expiry) : '',
+        'Suspension reason': user.suspensionReason || '',
+      };
+    });
+
+    return toCsv(headers, rows);
   }
 
   async getPendingUsers() {

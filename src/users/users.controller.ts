@@ -11,6 +11,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
@@ -25,7 +26,9 @@ import {
 } from './dto/create-user.dto';
 import { FileValidationPipe } from 'src/file-validation/file-validation.pipe';
 import { responseFormatter } from 'src/utils/response.formatter';
+import { Response } from 'express';
 import { JwtGuard } from 'src/guards';
+import { isAdminRole } from 'src/common/helpers';
 import { IResponse } from 'src/interfaces';
 import {
   ApiBearerAuth,
@@ -260,6 +263,25 @@ export class UserController {
   async getMe(@Req() req): Promise<IResponse> {
     const adminId = req.user._id;
     return this.userService.getMe(adminId);
+  }
+
+  @Get('export')
+  @UseGuards(new JwtGuard(['admin', 'hub']))
+  @ApiBearerAuth('JWT')
+  @ApiOperation({
+    summary: 'Export users as CSV',
+    description:
+      'Admins export every user. A hub exports only members registered under that hub.',
+  })
+  async exportUsers(@Req() req, @Res() res: Response) {
+    const csv = await this.userService.exportUsers(req.user);
+    const ownMembersOnly = !isAdminRole(
+      req.user?.accountRole || req.user?.role,
+    );
+    const filename = ownMembersOnly ? 'personnel.csv' : 'users.csv';
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(`\uFEFF${csv}`);
   }
 
   // Parametric routes last

@@ -32,4 +32,6 @@ export enum categoryEnum {
   CREATIVE_HUBS = 'Creative Hubs',
   AGRIC_HUB = 'Agric Hub',
   ICT_COMPANY = 'ICT Company',
+  ICT_OFFICE = 'ICT Company (Office in the State)',
+  ICT_CONTRACT = 'ICT Company (Executing Contract in the State)',
 }
