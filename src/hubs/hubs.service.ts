@@ -1,4 +1,3 @@
-import * as QRCode from 'qrcode';
 import {
   BadRequestException,
   ForbiddenException,
@@ -15,6 +14,7 @@ import {
 } from './dto/create-hub.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import mongoose, { Model } from 'mongoose';
+import { createHash, randomInt } from 'crypto';
 import * as argon from 'argon2';
 import { Hub } from './schema/hubs.schema';
 import { CloudinaryService } from 'src/cloudinary/cloudinary.service';
@@ -34,6 +34,10 @@ import {
   isAdminRole,
   formatExportDate,
   toCsv,
+  toPublicHub,
+  actorIsAdmin,
+  actorId,
+  memberQrDataUrl,
 } from 'src/common/helpers';
 import {
   generateHubID,
@@ -48,7 +52,6 @@ import { SubscriptionStatusMail } from 'src/templates/suscriptionMail';
 import { ForgotPasswordDto, ResetPasswordDto } from 'src/auth/dto';
 import { IResponse } from 'src/interfaces';
 import { PasswordResetMail } from 'src/templates/password.reset.mail';
-import { randomInt } from 'crypto';
 import {
   digitsOnly,
   emailsMatch,
@@ -60,6 +63,7 @@ import {
   membershipDateError,
   validateApplicantFields,
 } from 'src/utils/applicant.validation';
+import { PaymentsService } from 'src/payments/payments.service';
 
 @Injectable()
 export class HubService {
@@ -73,10 +77,15 @@ export class HubService {
     @InjectModel(User.name)
     private readonly userModel: Model<User>,
     private readonly cloudinary1: CloudinaryService,
+    private readonly payments: PaymentsService,
   ) {}
 
   private generateOtp(): string {
     return randomInt(100000, 1000000).toString();
+  }
+
+  private hashOtp(otp: string): string {
+    return createHash('sha256').update(otp.trim()).digest('hex');
   }
 
   private getPublicIdFromUrl(imageUrl: string): string {
@@ -340,15 +349,18 @@ export class HubService {
       .select('+otp +otpCreatedAt');
 
     if (!user) {
-      throw new NotFoundException(
-        `User with email ${normalizedEmail} not found`,
-      );
+      return {
+        statusCode: 200,
+        message: 'If that email is registered, a reset code has been sent',
+        data: null,
+        error: null,
+      };
     }
 
     const otp = this.generateOtp();
     const timeoutMinutes = 10;
 
-    user.otp = otp;
+    user.otp = this.hashOtp(otp);
     user.otpCreatedAt = new Date();
     await user.save();
 
@@ -359,7 +371,7 @@ export class HubService {
         const userToUpdate = await this.hubModel
           .findOne(this.emailQuery(storedEmail))
           .select('+otp +otpCreatedAt');
-        if (userToUpdate && userToUpdate.otp === otp) {
+        if (userToUpdate && userToUpdate.otp === this.hashOtp(otp)) {
           userToUpdate.otp = undefined;
           userToUpdate.otpCreatedAt = undefined;
           await userToUpdate.save();
@@ -383,26 +395,29 @@ export class HubService {
 
     return {
       statusCode: 200,
-      message: 'OTP sent to email',
+      message: 'If that email is registered, a reset code has been sent',
       data: null,
       error: null,
     };
   }
 
   async resetPassword(resetPasswordDto: ResetPasswordDto): Promise<IResponse> {
-    const { otp, newPassword, confirmPassword } = resetPasswordDto;
+    const { email, otp, newPassword, confirmPassword } = resetPasswordDto;
 
-    if (!otp || !newPassword || !confirmPassword) {
+    if (!email?.trim() || !otp || !newPassword || !confirmPassword) {
       throw new BadRequestException(
-        'OTP, newPassword, and confirmPassword are required',
+        'Email, OTP, newPassword, and confirmPassword are required',
       );
     }
 
     const user = await this.hubModel
-      .findOne({ otp })
+      .findOne({
+        ...this.emailQuery(email),
+        otp: this.hashOtp(otp),
+      })
       .select('+otp +otpCreatedAt +password');
 
-    if (!user || user.otp !== otp || !user.otpCreatedAt) {
+    if (!user || user.otp !== this.hashOtp(otp) || !user.otpCreatedAt) {
       throw new UnauthorizedException('Invalid OTP');
     }
 
@@ -623,6 +638,21 @@ export class HubService {
         ],
       });
       if (existingUser) {
+        if (
+          await this.payments.resumeExistingMember(
+            createUserDto.paymentReference,
+            existingUser,
+            { email, role: checked.role, hubId: String(hubId) },
+          )
+        ) {
+          return {
+            statusCode: 200,
+            message: 'User saved successfully',
+            data: sanitizeDocument(existingUser),
+            error: null,
+          };
+        }
+
         const emailTaken = emailsMatch(email, existingUser.email);
         const phoneTaken = phoneMatchesStored(
           phoneNumber,
@@ -656,11 +686,29 @@ export class HubService {
         };
       }
 
+      const paymentReference = createUserDto.paymentReference;
+      const claim = await this.payments.claimMemberPayment(paymentReference, {
+        email,
+        role: checked.role,
+        hubId: String(hubId),
+      });
+      if (claim.userId) {
+        const savedUser = await this.userModel.findById(claim.userId);
+        return {
+          statusCode: 200,
+          message: 'User saved successfully',
+          data: sanitizeDocument(savedUser),
+          error: null,
+        };
+      }
+
+      try {
       this.logger.log(`Uploading profile picture to cloud...`);
       const profilePic = await this.cloudinary.upload(
         createUserDto.profilePic[0],
       );
       delete createUserDto.profilePic;
+      delete createUserDto.paymentReference;
 
       const startDate = new Date(start_date);
       const endDate = new Date(end_date);
@@ -701,9 +749,7 @@ export class HubService {
       hub.hubs_users.push(newUser._id);
       await hub.save();
 
-      const websiteUrl = 'https://devverify.pl.gov.ng/';
-
-      const qrCodeData = await QRCode.toDataURL(websiteUrl);
+      const qrCodeData = await memberQrDataUrl(newUser._id);
       newUser.qrcode = qrCodeData;
       await newUser.save();
 
@@ -724,13 +770,20 @@ export class HubService {
         ),
       );
 
+      await this.payments.finishMemberPayment(paymentReference, newUser._id);
+
       return {
         statusCode: 201,
         message: 'User saved successfully',
         data: sanitizeDocument(newUser),
         error: null,
       };
+      } catch (error) {
+        await this.payments.releaseMemberPayment(paymentReference);
+        throw error;
+      }
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       this.logger.error('Error creating user', error);
       return {
         statusCode: 500,
@@ -790,20 +843,22 @@ export class HubService {
 
   async getAllHubs() {
     try {
-      const hubs = await this.hubModel.find().populate('hubs_users').lean();
-      const withSubscription = (
-        sanitizeDocument(hubs) as Array<Record<string, unknown>>
-      ).map((hub) => {
-        const paidAt = hub.paidAt as Date | string | null | undefined;
-        const expiry = this.subscriptionExpiry(paidAt);
+      const hubs = await this.hubModel
+        .find()
+        .select(
+          'hubName hubId logo address email phone category isVerified isSuspended isPaid paidAt createdAt',
+        )
+        .lean();
+      const withSubscription = hubs.map((hub) => {
+        const expiry = this.subscriptionExpiry(hub.paidAt);
         const isPaid = expiry
           ? expiry.getTime() > Date.now()
           : hub.isPaid === true;
-        return {
+        return toPublicHub({
           ...hub,
           isPaid,
           expiryDate: isPaid ? expiry : null,
-        };
+        });
       });
       return {
         statusCode: 200,
@@ -860,27 +915,37 @@ export class HubService {
     }
   }
 
-  async getSingleHub(id: string) {
+  async getSingleHub(
+    id: string,
+    actor?: { _id?: unknown; sub?: unknown; role?: string } | null,
+  ) {
     try {
-      const hub = await this.hubModel.findById(id).populate('hubs_users');
+      const hub = await this.hubModel.findById(id).select('-password -otp -otpCreatedAt -secretToken');
 
       if (!hub) {
         throw new NotFoundException('Hub not found');
       }
 
       const subscription = await this.syncSubscription(hub);
+      const full = {
+        ...sanitizeDocument(hub.toObject()),
+        isPaid: subscription.isPaid,
+        expiryDate: subscription.expiryDate,
+      };
+      const allowed =
+        actorIsAdmin(actor) ||
+        (actorId(actor) !== '' && actorId(actor) === String(hub._id));
 
       return {
         statusCode: 200,
         message: 'Hub retrieved successfully',
-        data: {
-          ...sanitizeDocument(hub.toObject()),
-          isPaid: subscription.isPaid,
-          expiryDate: subscription.expiryDate,
-        },
+        data: allowed
+          ? full
+          : toPublicHub(full as Record<string, unknown>),
         error: null,
       };
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       this.logger.error(`Error retrieving single hub: ${error.message}`);
       throw new BadRequestException('Could not retrieve hub');
     }

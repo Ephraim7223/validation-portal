@@ -66,6 +66,13 @@ export class CreateUserDto {
   role: string;
 
   @ApiProperty({
+    description: 'Paystack reference confirmed by POST /payments/verify',
+  })
+  @IsString()
+  @IsNotEmpty()
+  paymentReference: string;
+
+  @ApiProperty({
     type: 'string',
     format: 'binary',
     description: 'Profile picture (jpg, png, jpeg, svg)',
@@ -128,6 +135,13 @@ export class ApproveUserDto {
   @IsString()
   @IsNotEmpty()
   role: string;
+
+  @ApiProperty({
+    description: 'Paystack reference confirmed by POST /payments/verify',
+  })
+  @IsString()
+  @IsNotEmpty()
+  paymentReference: string;
 
   @ApiProperty({ type: 'string', format: 'binary' })
   profilePic: Express.Multer.File;

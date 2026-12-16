@@ -28,7 +28,7 @@ import { FileValidationPipe } from 'src/file-validation/file-validation.pipe';
 import { responseFormatter } from 'src/utils/response.formatter';
 import { Response } from 'express';
 import { JwtGuard } from 'src/guards';
-import { isAdminRole } from 'src/common/helpers';
+import { actorFromAuthorization, isAdminRole } from 'src/common/helpers';
 import { IResponse } from 'src/interfaces';
 import {
   ApiBearerAuth,
@@ -289,9 +289,12 @@ export class UserController {
   @Get(':id')
   @ApiOperation({ summary: 'Get a user by id' })
   @ApiParam({ name: 'id' })
-  async getUserById(@Param('id') id: string) {
+  async getUserById(@Param('id') id: string, @Req() req) {
     try {
-      return await this.userService.getUserById(id);
+      return await this.userService.getUserById(
+        id,
+        actorFromAuthorization(req.headers?.authorization),
+      );
     } catch (error) {
       throw new BadRequestException(
         error instanceof Error ? error.message : 'Could not retrieve user',

@@ -29,6 +29,9 @@ export const envValidationSchema = Joi.object({
   THROTTLE_TTL_MS: Joi.number().positive().default(60000),
   THROTTLE_LIMIT: Joi.number().positive().default(100),
 
+  PAYSTACK_SECRET_KEY: Joi.string().allow('').optional(),
+  FRONTEND_URL: Joi.string().uri().optional(),
+
   SWAGGER_ENABLED: Joi.boolean().truthy('true').falsy('false').default(true),
   SWAGGER_PATH: Joi.string().default('docs'),
 

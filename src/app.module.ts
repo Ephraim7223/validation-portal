@@ -7,6 +7,7 @@ import { CloudinaryModule } from './cloudinary/cloudinary.module';
 import { AuthModule } from './auth/auth.module';
 import { CronModule } from './cron/cron.module';
 import { HealthModule } from './health/health.module';
+import { PaymentsModule } from './payments/payments.module';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { envValidationSchema } from './common/config/env.validation';
@@ -40,6 +41,7 @@ import { envValidationSchema } from './common/config/env.validation';
       }),
     }),
     HealthModule,
+    PaymentsModule,
     HubsModule,
     AuthModule,
     UsersModule,

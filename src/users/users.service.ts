@@ -1,4 +1,3 @@
-import * as QRCode from 'qrcode';
 import {
   BadRequestException,
   ForbiddenException,
@@ -27,6 +26,10 @@ import {
   normalizeAccountRole,
   formatExportDate,
   toCsv,
+  toPublicMember,
+  actorIsAdmin,
+  actorId,
+  memberQrDataUrl,
 } from 'src/common/helpers';
 import {
   digitsOnly,
@@ -36,6 +39,7 @@ import {
   phoneMatchesStored,
 } from 'src/utils/phone.util';
 import { validateApplicantFields } from 'src/utils/applicant.validation';
+import { PaymentsService } from 'src/payments/payments.service';
 
 @Injectable()
 export class UserService {
@@ -49,6 +53,7 @@ export class UserService {
     private readonly hubModel: Model<Hub>,
     @InjectModel(Admin.name)
     private readonly adminModel: Model<Admin>,
+    private readonly payments: PaymentsService,
   ) {}
 
   isValidObjectId(id: unknown): boolean {
@@ -226,6 +231,27 @@ export class UserService {
       ],
     });
     if (existingUser) {
+      const hubForResume = await this.hubModel.findOne({ hubName: hub });
+      if (
+        hubForResume &&
+        (await this.payments.resumeExistingMember(
+          createUserDto.paymentReference,
+          existingUser,
+          {
+            email,
+            role: checked.role,
+            hubId: String(hubForResume._id),
+          },
+        ))
+      ) {
+        return {
+          statusCode: 200,
+          message: 'User saved successfully',
+          data: sanitizeDocument(existingUser),
+          error: null,
+        };
+      }
+
       const emailTaken = emailsMatch(email, existingUser.email);
       const phoneTaken = phoneMatchesStored(
         phoneNumber,
@@ -264,11 +290,29 @@ export class UserService {
         throw new BadRequestException('Hub does not exist.');
       }
 
+      const paymentReference = createUserDto.paymentReference;
+      const claim = await this.payments.claimMemberPayment(paymentReference, {
+        email,
+        role: checked.role,
+        hubId: String(hubRecord._id),
+      });
+      if (claim.userId) {
+        const savedUser = await this.userModel.findById(claim.userId);
+        return {
+          statusCode: 200,
+          message: 'User saved successfully',
+          data: sanitizeDocument(savedUser),
+          error: null,
+        };
+      }
+
+      try {
       this.logger.log(`Uploading profile-picture to cloud...`);
       const profilePic = await this.cloudinary.upload(
         createUserDto.profilePic[0],
       );
       delete createUserDto.profilePic;
+      delete createUserDto.paymentReference;
 
       const userCount = await this.userModel.countDocuments({
         hub: hubRecord._id,
@@ -286,9 +330,7 @@ export class UserService {
         userID: generateUserID(createUserDto.role),
       });
 
-      const websiteUrl = 'https://devverify.pl.gov.ng/';
-
-      const qrCodeData = await QRCode.toDataURL(websiteUrl);
+      const qrCodeData = await memberQrDataUrl(newUser._id);
       newUser.qrcode = qrCodeData;
       newUser.isPaid = true;
       await newUser.save();
@@ -307,15 +349,20 @@ export class UserService {
         ),
       );
 
+      await this.payments.finishMemberPayment(paymentReference, newUser._id);
+
       response = {
         statusCode: 201,
         message: 'User saved successfully',
         data: sanitizeDocument(newUser),
         error: null,
       };
+      } catch (error) {
+        await this.payments.releaseMemberPayment(paymentReference);
+        throw error;
+      }
     }
 
-    this.logger.log(response);
     return response;
   }
 
@@ -365,9 +412,14 @@ export class UserService {
     return expiry;
   }
 
-  async getUserById(id: string) {
+  async getUserById(
+    id: string,
+    actor?: { _id?: unknown; sub?: unknown; role?: string } | null,
+  ) {
     try {
-      const user = await this.userModel.findById(id).populate('hub');
+      const user = await this.userModel
+        .findById(id)
+        .populate('hub', 'hubName hubId isPaid paidAt');
 
       if (!user) {
         throw new NotFoundException('User not found');
@@ -380,18 +432,28 @@ export class UserService {
       }
 
       const userExpiryDate = this.membershipExpiry(user);
+      const full = {
+        ...sanitizeDocument(user.toObject()),
+        calculatedExpiryDate: userExpiryDate,
+        hubExpiryDate: hubExpiryDate,
+      };
+      const ownsMember =
+        actorId(actor) !== '' && actorId(actor) === this.memberHubId(user);
+      const allowed = actorIsAdmin(actor) || ownsMember;
 
       return {
         statusCode: 200,
         message: 'User retrieved successfully',
-        data: {
-          ...sanitizeDocument(user.toObject()),
-          calculatedExpiryDate: userExpiryDate,
-          hubExpiryDate: hubExpiryDate,
-        },
+        data: allowed
+          ? full
+          : {
+              ...toPublicMember(full as Record<string, unknown>),
+              calculatedExpiryDate: userExpiryDate,
+            },
         error: null,
       };
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       this.logger.error(`Error retrieving user: ${error.message}`);
       throw new BadRequestException('Internal Server Error');
     }
@@ -529,25 +591,51 @@ export class UserService {
         throw new BadRequestException('Search query is required');
       }
 
-      const searchResults = await this.userModel.find({
-        $or: [
-          { email: { $regex: query, $options: 'i' } },
-          { role: { $regex: query, $options: 'i' } },
-          { Stack: { $regex: query, $options: 'i' } },
-          { userID: { $regex: query, $options: 'i' } },
-          { organisation: { $regex: query, $options: 'i' } },
-          { firstName: { $regex: query, $options: 'i' } },
-          { lastName: { $regex: query, $options: 'i' } },
-        ],
-      });
+      const term = query.trim();
+      if (term.length < 2) {
+        throw new BadRequestException('Enter at least 2 characters to search');
+      }
 
-      return {
-        statusCode: 200,
-        message: 'Search results retrieved successfully',
-        data: searchResults,
-        error: null,
-      };
+    const searchRegex = new RegExp(
+      term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+      'i',
+    );
+
+    const searchResults = await this.userModel
+      .find({
+        $or: [
+          { email: searchRegex },
+          { role: searchRegex },
+          { Stack: searchRegex },
+          { userID: searchRegex },
+          { organisation: searchRegex },
+          { firstName: searchRegex },
+          { lastName: searchRegex },
+        ],
+      })
+      .select(
+        'firstName lastName email phoneNumber profilePic gender Stack role userID isActive isApproved start_date end_date createdAt duration qrcode hub',
+      )
+      .populate('hub', 'hubName hubId')
+      .limit(25);
+
+    return {
+      statusCode: 200,
+      message: 'Search results retrieved successfully',
+      data: searchResults.map((user) => {
+        const plain = sanitizeDocument(user.toObject()) as Record<
+          string,
+          unknown
+        >;
+        return toPublicMember({
+          ...plain,
+          calculatedExpiryDate: this.membershipExpiry(user),
+        });
+      }),
+      error: null,
+    };
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       this.logger.error(`Error searching users: ${error.message}`);
       throw new BadRequestException('Internal Server Error');
     }

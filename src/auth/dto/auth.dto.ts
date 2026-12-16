@@ -51,6 +51,14 @@ export class ForgotPasswordDto {
 }
 
 export class ResetPasswordDto {
+  @ApiProperty({
+    example: 'hub@example.com',
+    description: 'Email address that received the reset code',
+  })
+  @IsNotEmpty()
+  @IsEmail()
+  email: string;
+
   @ApiProperty({ example: '482913', description: '6-digit OTP sent by email' })
   @IsNotEmpty()
   @IsString()

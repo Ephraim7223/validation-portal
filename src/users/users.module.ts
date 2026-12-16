@@ -6,6 +6,7 @@ import { UserController } from './users.controller';
 import { UserService } from './users.service';
 import { JwtStrategy } from 'src/common/strategy';
 import { Admin, AdminSchema } from 'src/auth/schema';
+import { PaymentsModule } from 'src/payments/payments.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { Admin, AdminSchema } from 'src/auth/schema';
       { name: Hub.name, schema: HubSchema },
       { name: Admin.name, schema: AdminSchema },
     ]),
+    PaymentsModule,
   ],
   controllers: [UserController],
   providers: [UserService, JwtStrategy],

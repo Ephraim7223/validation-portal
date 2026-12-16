@@ -36,7 +36,7 @@ import {
 } from 'src/users/dto/create-user.dto';
 import { Response } from 'express';
 import { JwtGuard } from 'src/guards';
-import { isAdminRole } from 'src/common/helpers';
+import { actorFromAuthorization, isAdminRole } from 'src/common/helpers';
 import { ForgotPasswordDto, ResetPasswordDto } from 'src/auth/dto';
 import { IResponse } from 'src/interfaces';
 import {
@@ -187,7 +187,8 @@ export class HubsController {
   @Get()
   @ApiOperation({
     summary: 'List all hubs',
-    description: 'Returns all hubs with nested users. Sensitive fields are excluded.',
+    description:
+      'Public directory. Returns listing fields only, without TIN, CAC, or member records.',
   })
   async getAllHubs() {
     return this.hubsService.getAllHubs();
@@ -335,10 +336,13 @@ export class HubsController {
     return await this.hubsService.getUsersCountByRoleAndMonth(hubId);
   }
 
-  @UseGuards(new JwtGuard(['admin', 'hub']))
+  @UseGuards(new JwtGuard(['admin', 'super-admin']))
   @ApiBearerAuth('JWT')
   @Patch('payment/:id')
-  @ApiOperation({ summary: 'Update hub paid / subscription status' })
+  @ApiOperation({
+    summary: 'Manually update hub paid / subscription status',
+    description: 'Admin correction only. Hub checkout is confirmed through POST /payments.',
+  })
   @ApiParam({ name: 'id', description: 'Hub MongoDB ObjectId' })
   async updatePaidStatus(
     @Param('id') id: string,
@@ -402,8 +406,11 @@ export class HubsController {
   @Get(':id')
   @ApiOperation({ summary: 'Get a single hub by id' })
   @ApiParam({ name: 'id', description: 'Hub MongoDB ObjectId' })
-  async getSingleHub(@Param('id') id: string) {
-    return this.hubsService.getSingleHub(id);
+  async getSingleHub(@Param('id') id: string, @Req() req) {
+    return this.hubsService.getSingleHub(
+      id,
+      actorFromAuthorization(req.headers?.authorization),
+    );
   }
 
   @UseGuards(new JwtGuard(['admin', 'super-admin']))
