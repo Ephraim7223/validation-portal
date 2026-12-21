@@ -1,6 +1,6 @@
-import { createTransport, Transporter } from 'nodemailer';
 import { google } from 'googleapis';
 import { Logger } from '@nestjs/common';
+import MailComposer = require('nodemailer/lib/mail-composer');
 
 const logger = new Logger('GoogleMailConfig');
 
@@ -10,6 +10,13 @@ type MailEnv = {
   REDIRECT_URI: string;
   REFRESH_TOKEN: string;
   GMAIL_NAME: string;
+};
+
+type MailAttachment = {
+  filename?: string;
+  content?: string | Buffer;
+  path?: string;
+  contentType?: string;
 };
 
 function getMailEnv(): MailEnv {
@@ -37,48 +44,65 @@ function getMailEnv(): MailEnv {
   };
 }
 
-async function createFreshTransporter(): Promise<{
-  transporter: Transporter;
-  from: string;
-}> {
+function getOAuthClient() {
   const env = getMailEnv();
-  const OAuth2 = google.auth.OAuth2;
-  const oauth2Client = new OAuth2(
+  const oauth2Client = new google.auth.OAuth2(
     env.CLIENT_ID,
     env.CLIENT_SECRET,
     env.REDIRECT_URI,
   );
   oauth2Client.setCredentials({ refresh_token: env.REFRESH_TOKEN });
-
-  const tokenResponse = await oauth2Client.getAccessToken();
-  const accessToken =
-    typeof tokenResponse === 'string'
-      ? tokenResponse
-      : tokenResponse?.token || undefined;
-
-  if (!accessToken) {
-    throw new Error('Failed to obtain Gmail OAuth access token');
-  }
-
-  const transporter = createTransport({
-    service: 'gmail',
-    auth: {
-      type: 'OAuth2',
-      user: env.GMAIL_NAME,
-      clientId: env.CLIENT_ID,
-      clientSecret: env.CLIENT_SECRET,
-      refreshToken: env.REFRESH_TOKEN,
-      accessToken,
-    },
-    // Match the previously working Gmail relay behavior on hosts like Render
-    tls: {
-      rejectUnauthorized: false,
-    },
-  });
-
-  return { transporter, from: env.GMAIL_NAME };
+  return { oauth2Client, env };
 }
 
+async function buildRawMessage(
+  from: string,
+  to: string,
+  subject: string,
+  html: string,
+  attachments?: MailAttachment[],
+): Promise<string> {
+  const composer = new MailComposer({
+    from,
+    to,
+    subject,
+    html,
+    attachments,
+  });
+
+  const raw = await new Promise<Buffer>((resolve, reject) => {
+    composer.compile().build((err, message) => {
+      if (err) return reject(err);
+      resolve(message);
+    });
+  });
+
+  return raw
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+function formatGmailError(error: unknown): string {
+  if (!error || typeof error !== 'object') return String(error);
+  const err = error as {
+    message?: string;
+    response?: { data?: { error?: { message?: string; status?: string } } };
+  };
+  return (
+    err.response?.data?.error?.message ||
+    err.response?.data?.error?.status ||
+    err.message ||
+    'Unknown Gmail API error'
+  );
+}
+
+/**
+ * Send mail through the Gmail REST API over HTTPS (port 443).
+ * Render free web services block outbound SMTP ports 25/465/587, which
+ * caused Nodemailer "Connection timeout" and OTP emails never left the server.
+ */
 export const mailTransport = async (
   from: string,
   to: string,
@@ -90,24 +114,35 @@ export const mailTransport = async (
     throw new Error('Mail recipient (to) is required');
   }
 
-  logger.log(`sending mail to applicant with email: [${to}] subject=[${subject}]`);
+  const { oauth2Client, env } = getOAuthClient();
+  const sender = from || env.GMAIL_NAME;
 
-  const { transporter, from: defaultFrom } = await createFreshTransporter();
-  const sender = from || defaultFrom;
+  logger.log(
+    `sending mail to applicant with email: [${to}] subject=[${subject}]`,
+  );
 
   try {
-    const info = await transporter.sendMail({
-      from: sender,
+    const raw = await buildRawMessage(
+      sender,
       to,
       subject,
       html,
       attachments,
-    });
-    logger.log(
-      `mail accepted for [${to}] messageId=${info?.messageId || 'n/a'}`,
     );
-    return info;
-  } finally {
-    transporter.close();
+
+    const gmail = google.gmail({ version: 'v1', auth: oauth2Client });
+    const response = await gmail.users.messages.send({
+      userId: 'me',
+      requestBody: { raw },
+    });
+
+    logger.log(
+      `mail accepted for [${to}] messageId=${response.data.id || 'n/a'}`,
+    );
+    return response.data;
+  } catch (error) {
+    const detail = formatGmailError(error);
+    logger.error(`Gmail API send failed for [${to}]: ${detail}`);
+    throw new Error(`Gmail API send failed: ${detail}`);
   }
 };
