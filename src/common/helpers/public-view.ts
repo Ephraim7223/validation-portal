@@ -15,6 +15,7 @@ const PUBLIC_HUB_FIELDS = [
   'email',
   'phone',
   'category',
+  'staffTypes',
   'isVerified',
   'isSuspended',
   'isPaid',
@@ -22,6 +23,33 @@ const PUBLIC_HUB_FIELDS = [
   'expiryDate',
   'createdAt',
 ] as const;
+
+const PUBLIC_PARTNER_FIELDS = [
+  '_id',
+  'partnerName',
+  'partnerId',
+  'logo',
+  'address',
+  'email',
+  'phone',
+  'isVerified',
+  'isSuspended',
+  'isPaid',
+  'paidAt',
+  'createdAt',
+] as const;
+
+/** Directory fields for a Business Partner. Omits TIN and CAC. */
+export function toPublicPartner(
+  partner: Record<string, unknown> | null | undefined,
+) {
+  if (!partner) return null;
+  const safe: Record<string, unknown> = {};
+  for (const key of PUBLIC_PARTNER_FIELDS) {
+    if (partner[key] !== undefined) safe[key] = partner[key];
+  }
+  return safe;
+}
 
 /** Directory and certificate fields. Omits TIN, CAC, and member records. */
 export function toPublicHub(hub: Record<string, unknown> | null | undefined) {
@@ -55,6 +83,7 @@ export function toPublicMember(user: Record<string, unknown>) {
     gender: user.gender,
     Stack: user.Stack,
     role: user.role,
+    staffType: user.staffType,
     userID: user.userID,
     isActive: user.isActive,
     isApproved: user.isApproved,

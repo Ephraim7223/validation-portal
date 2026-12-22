@@ -1,5 +1,5 @@
 import { mailTransport } from 'src/common/config';
-import { renderEmail } from './layout';
+import { portalUrl, renderEmail } from './layout';
 
 export class ApplicationMail {
   static async mail(firstName: string, lastName: string, email: string) {
@@ -18,6 +18,31 @@ export class ApplicationMail {
       process.env.GMAIL_NAME,
       email,
       'Your application was received',
+      html,
+    );
+  }
+
+  static async notifyOrganisation(
+    hubName: string,
+    hubEmail: string,
+    applicantName: string,
+  ) {
+    const signInUrl = portalUrl('sign-in');
+    const html = renderEmail({
+      eyebrow: 'Application',
+      title: 'A new account was created',
+      greeting: `Dear ${hubName},`,
+      paragraphs: [
+        `${applicantName} created an account under your organisation and is awaiting review.`,
+        `Sign in to review the application: ${signInUrl}`,
+      ],
+      button: { label: 'Sign in', href: signInUrl },
+    });
+
+    return mailTransport(
+      process.env.GMAIL_NAME,
+      hubEmail,
+      'New applicant account created',
       html,
     );
   }

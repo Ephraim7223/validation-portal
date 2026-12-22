@@ -63,12 +63,13 @@ async function bootstrap() {
       .setDescription(
         `
 ## Overview
-REST API for the Validation Portal — hub onboarding, applicant management, interviews, payments, and admin authentication.
+REST API for the Validation Portal — organisation and Business Partner onboarding, applicant management, interviews, payments, and admin authentication.
 
 ## Authentication
 Protected routes expect a JWT Bearer token issued by:
 - \`POST /api/v1/auth/sign-in\` (admin / Super-admin)
-- \`POST /api/v1/hubs/login\` (hub)
+- \`POST /api/v1/organisations/login\` (organisation; \`/api/v1/hubs/login\` remains available)
+- \`POST /api/v1/business-partners/login\` (business partner)
 
 Include the header: \`Authorization: Bearer <token>\`
 
@@ -101,8 +102,11 @@ Successful and handled responses use:
       )
       .addTag('Health', 'Liveness / keep-alive probes')
       .addTag('Auth', 'Admin authentication')
-      .addTag('Hubs', 'Hub registration, login, and hub-scoped operations')
+      .addTag('Organisations', 'Organisation registration, login, and organisation-scoped operations')
+      .addTag('Hubs', 'Legacy organisation routes kept for existing clients')
+      .addTag('Business Partners', 'Business Partner registration, login, and administration')
       .addTag('Users', 'Applicant registration and user administration')
+      .addTag('Payments', 'Organisation subscription and member payment checkout')
       .build();
 
     const document = SwaggerModule.createDocument(app, swaggerConfig);

@@ -66,6 +66,9 @@ export class Hub {
   @Prop({ type: String, enum: Object.values(categoryEnum), required: true })
   category: string;
 
+  @Prop({ type: [String], default: [] })
+  staffTypes: string[];
+
   createdAt?: Date;
   updatedAt?: Date;
 }

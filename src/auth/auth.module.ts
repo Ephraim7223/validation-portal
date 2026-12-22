@@ -7,6 +7,10 @@ import { JwtStrategy } from 'src/common/strategy';
 import { Admin, AdminSchema } from './schema/user.schema';
 import { Hub, HubSchema } from 'src/hubs/schema/hubs.schema';
 import { User, UserSchema } from 'src/users/schema';
+import {
+  BusinessPartner,
+  BusinessPartnerSchema,
+} from 'src/business-partners/schema/business-partner.schema';
 
 @Module({
   imports: [
@@ -14,6 +18,7 @@ import { User, UserSchema } from 'src/users/schema';
       { name: Admin.name, schema: AdminSchema },
       { name: Hub.name, schema: HubSchema },
       { name: User.name, schema: UserSchema },
+      { name: BusinessPartner.name, schema: BusinessPartnerSchema },
     ]),
   ],
   controllers: [AuthController],

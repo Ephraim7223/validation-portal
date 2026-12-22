@@ -1,4 +1,9 @@
-export type AccountRole = 'admin' | 'super-admin' | 'hub';
+export type AccountRole =
+  | 'admin'
+  | 'super-admin'
+  | 'hub'
+  | 'organisation'
+  | 'business-partner';
 
 /** Canonical admin roles for JwtGuard allow-lists (admin implies super-admin via roleAllowed). */
 export const ADMIN_ROLES = ['admin', 'super-admin'] as const;
@@ -20,8 +25,25 @@ export function normalizeAccountRole(
     return 'super-admin';
   }
   if (value === 'admin' || value === 'administrator') return 'admin';
-  if (value === 'hub') return 'hub';
+  if (value === 'hub' || value === 'organisation' || value === 'organizations') {
+    return 'organisation';
+  }
+  if (
+    value === 'business-partner' ||
+    value === 'businesspartner' ||
+    value === 'partner'
+  ) {
+    return 'business-partner';
+  }
   return null;
+}
+
+export function isOrganisationRole(role?: string | null): boolean {
+  return normalizeAccountRole(role) === 'organisation';
+}
+
+export function isBusinessPartnerRole(role?: string | null): boolean {
+  return normalizeAccountRole(role) === 'business-partner';
 }
 
 export function isAdminRole(role?: string | null): boolean {
@@ -44,6 +66,10 @@ export function roleAllowed(
     const expected = normalizeAccountRole(role);
     if (!expected) return false;
     if (expected === 'admin') return isAdminRole(actual);
+    // Legacy hub routes and organisation routes share the same account type.
+    if (expected === 'hub' || expected === 'organisation') {
+      return actual === 'organisation' || actual === 'hub';
+    }
     return actual === expected;
   });
 }

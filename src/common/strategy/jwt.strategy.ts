@@ -6,7 +6,13 @@ import { Model } from 'mongoose';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Admin } from 'src/auth/schema';
 import { Hub } from 'src/hubs/schema/hubs.schema';
-import { isAdminRole, normalizeAccountRole } from 'src/common/helpers';
+import { BusinessPartner } from 'src/business-partners/schema/business-partner.schema';
+import {
+  isAdminRole,
+  isBusinessPartnerRole,
+  isOrganisationRole,
+  normalizeAccountRole,
+} from 'src/common/helpers';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
@@ -14,6 +20,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     config: ConfigService,
     @InjectModel(Admin.name) private readonly adminModel: Model<Admin>,
     @InjectModel(Hub.name) private readonly hubModel: Model<Hub>,
+    @InjectModel(BusinessPartner.name)
+    private readonly partnerModel: Model<BusinessPartner>,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -31,8 +39,17 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         .select('-password -secretToken')
         .lean()
         .exec();
-    } else if (tokenRole === 'hub' || normalizeAccountRole(payload.role) === 'hub') {
+    } else if (isOrganisationRole(payload.role) || isOrganisationRole(tokenRole)) {
       user = await this.hubModel
+        .findById(payload.sub)
+        .select('-password -otp -otpCreatedAt -secretToken')
+        .lean()
+        .exec();
+    } else if (
+      isBusinessPartnerRole(payload.role) ||
+      isBusinessPartnerRole(tokenRole)
+    ) {
+      user = await this.partnerModel
         .findById(payload.sub)
         .select('-password -otp -otpCreatedAt -secretToken')
         .lean()
@@ -43,7 +60,6 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('User not found');
     }
 
-    // Prefer DB role, fall back to JWT claim — always keep a usable role for guards
     const resolvedRole = user.role || payload.role;
     const normalized =
       normalizeAccountRole(String(resolvedRole)) ||
@@ -56,7 +72,6 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     return {
       ...user,
       role: resolvedRole,
-      // Canonical role used by JwtGuard / RolesGuard
       accountRole: normalized,
     };
   }

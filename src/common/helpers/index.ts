@@ -5,3 +5,4 @@ export * from './roles';
 export * from './csv';
 export * from './public-view';
 export * from './qr.helper';
+export * from './password.helper';

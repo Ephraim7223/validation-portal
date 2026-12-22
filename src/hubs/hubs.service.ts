@@ -15,7 +15,11 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import mongoose, { Model } from 'mongoose';
 import { createHash, randomInt } from 'crypto';
-import * as argon from 'argon2';
+import {
+  hashPassword,
+  passwordNeedsRehash,
+  verifyPassword,
+} from 'src/common/helpers';
 import { Hub } from './schema/hubs.schema';
 import { CloudinaryService } from 'src/cloudinary/cloudinary.service';
 import { User } from 'src/users/schema';
@@ -32,6 +36,7 @@ import {
   canonicalPersonnelRole,
   normalizeAccountRole,
   isAdminRole,
+  isOrganisationRole,
   formatExportDate,
   toCsv,
   toPublicHub,
@@ -63,6 +68,11 @@ import {
   membershipDateError,
   validateApplicantFields,
 } from 'src/utils/applicant.validation';
+import {
+  mergeStaffType,
+  normalizeStaffType,
+  normalizeStaffTypes,
+} from 'src/utils/staff-types';
 import { PaymentsService } from 'src/payments/payments.service';
 
 @Injectable()
@@ -334,6 +344,15 @@ export class HubService {
     return this.hubModel.findOne({ hubId: trimmed });
   }
 
+  private async allocateHubId(hubName: string) {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const hubId = generateHubID(hubName);
+      const taken = await this.hubModel.exists({ hubId });
+      if (!taken) return hubId;
+    }
+    throw new BadRequestException('Could not allocate an organisation ID');
+  }
+
   async forgotPassword(
     forgotPasswordDto: ForgotPasswordDto,
   ): Promise<IResponse> {
@@ -444,7 +463,7 @@ export class HubService {
       );
     }
 
-    const hashedPassword = await argon.hash(newPassword);
+    const hashedPassword = await hashPassword(newPassword);
     user.password = hashedPassword;
     user.otp = undefined;
     user.otpCreatedAt = undefined;
@@ -564,9 +583,9 @@ export class HubService {
       delete createHubDto.logo;
 
       this.logger.log(`creating new application...`);
-      const hashedPassword = await argon.hash(createHubDto.password);
+      const hashedPassword = await hashPassword(createHubDto.password);
 
-      const hubId = generateHubID(hubName);
+      const hubId = await this.allocateHubId(hubName);
       // Store as digit string for consistent uniqueness (legacy rows may be numbers)
       const phoneToStore = digitsOnly(phone);
 
@@ -582,13 +601,16 @@ export class HubService {
 
       this.logger.log(`sending success email (background)`);
       dispatchMail('hub-register', () =>
-        SuccessMail.mail(newHub.hubName, newHub.email),
+        SuccessMail.mail(newHub.hubName, newHub.email, newHub.hubId),
       );
 
       response = {
         statusCode: 201,
         message: 'Organisation created successfully',
-        data: sanitizeDocument(newHub),
+        data: {
+          ...sanitizeDocument(newHub),
+          loginId: newHub.hubId,
+        },
         error: null,
       };
     }
@@ -723,6 +745,8 @@ export class HubService {
 
       const duration = this.calculateDurationInMonths(startDate, endDate);
 
+      const staffType = normalizeStaffType(createUserDto.staffType);
+
       const newUser = new this.userModel({
         ...createUserDto,
         hub: hubId,
@@ -732,6 +756,7 @@ export class HubService {
         start_date: String(start_date).slice(0, 10),
         end_date: String(end_date).slice(0, 10),
         age,
+        staffType,
         isPaid: true,
         isActive: true,
         isApproved: 'approved',
@@ -747,6 +772,9 @@ export class HubService {
         throw new NotFoundException('Organisation not found');
       }
       hub.hubs_users.push(newUser._id);
+      if (staffType) {
+        hub.staffTypes = mergeStaffType(hub.staffTypes, staffType);
+      }
       await hub.save();
 
       const qrCodeData = await memberQrDataUrl(newUser._id);
@@ -814,12 +842,17 @@ export class HubService {
         throw new UnauthorizedException('Account is suspended');
       }
 
-      const passMatches = await argon.verify(hub.password, signInDto.password);
+      const passMatches = await verifyPassword(hub.password, signInDto.password);
       if (!passMatches) {
         throw new UnauthorizedException('Invalid password');
       }
 
-      const token = JwtHelper.signToken(hub._id, hub.role);
+      if (passwordNeedsRehash(hub.password)) {
+        hub.password = await hashPassword(signInDto.password);
+        await hub.save();
+      }
+
+      const token = JwtHelper.signToken(hub._id, hub.role || 'organisation');
       const subscription = await this.syncSubscription(hub);
 
       return {
@@ -827,6 +860,7 @@ export class HubService {
         message: 'Login successful',
         data: {
           token,
+          loginId: hub.hubId,
           hub: {
             ...sanitizeDocument(hub),
             isPaid: subscription.isPaid,
@@ -841,12 +875,75 @@ export class HubService {
     }
   }
 
+  async getDashboardStats() {
+    const [hubs, users] = await Promise.all([
+      this.hubModel.find().select('category isVerified isSuspended').lean(),
+      this.userModel
+        .find({ isDeleted: { $ne: true } })
+        .select('role isApproved isActive')
+        .lean(),
+    ]);
+
+    const byCategory: Record<string, number> = {};
+    let verified = 0;
+    let unverified = 0;
+    let suspended = 0;
+
+    for (const hub of hubs) {
+      const category = String(hub.category || 'Uncategorised').trim();
+      byCategory[category] = (byCategory[category] || 0) + 1;
+      if (hub.isSuspended) suspended += 1;
+      else if (hub.isVerified) verified += 1;
+      else unverified += 1;
+    }
+
+    const personnel = {
+      total: users.length,
+      staff: 0,
+      interns: 0,
+      freelancers: 0,
+      active: 0,
+      pending: 0,
+      suspended: 0,
+    };
+
+    for (const user of users) {
+      if (user.role === 'Private') personnel.staff += 1;
+      else if (user.role === 'Intern') personnel.interns += 1;
+      else if (user.role === 'Freelancer') personnel.freelancers += 1;
+
+      if (user.isApproved && user.isApproved !== 'approved') {
+        personnel.pending += 1;
+      } else if (user.isActive) {
+        personnel.active += 1;
+      } else {
+        personnel.suspended += 1;
+      }
+    }
+
+    return {
+      statusCode: 200,
+      message: 'Dashboard statistics retrieved successfully',
+      data: {
+        organisations: {
+          total: hubs.length,
+          verified,
+          unverified,
+          suspended,
+          byCategory,
+        },
+        personnel,
+      },
+      error: null,
+    };
+  }
+
   async getAllHubs() {
     try {
       const hubs = await this.hubModel
         .find()
         .select(
-          'hubName hubId logo address email phone category isVerified isSuspended isPaid paidAt createdAt',
+          'hubName hubId logo address email phone category staffTypes isVerified isSuspended isPaid paidAt createdAt',
         )
         .lean();
       const withSubscription = hubs.map((hub) => {
@@ -1448,7 +1545,7 @@ export class HubService {
     actor: { _id: unknown; role?: string },
   ) {
     if (
-      normalizeAccountRole(actor?.role) === 'hub' &&
+      isOrganisationRole(actor?.role) &&
       String(actor._id) !== String(hubId)
     ) {
       throw new ForbiddenException(
@@ -1499,6 +1596,27 @@ export class HubService {
     };
   }
 
+  async updateStaffTypes(hubId: string, staffTypes: string[]) {
+    if (!this.isValidObjectId(hubId)) {
+      throw new BadRequestException('Invalid organisation ID format');
+    }
+
+    const hub = await this.hubModel.findById(hubId);
+    if (!hub) {
+      throw new NotFoundException('Organisation not found');
+    }
+
+    hub.staffTypes = normalizeStaffTypes(staffTypes);
+    await hub.save();
+
+    return {
+      statusCode: 200,
+      message: 'Staff types saved successfully',
+      data: { staffTypes: hub.staffTypes },
+      error: null,
+    };
+  }
+
   async getMe(hubId: string): Promise<IResponse> {
     if (!this.isValidObjectId(hubId)) {
       throw new BadRequestException('Invalid organisation ID format');
@@ -1544,7 +1662,7 @@ export class HubService {
   }): Promise<string> {
     const role = actor?.accountRole || actor?.role;
     const admin = isAdminRole(role);
-    if (!admin && normalizeAccountRole(role) !== 'hub') {
+    if (!admin && !isOrganisationRole(role)) {
       throw new ForbiddenException(
         'You do not have permission to export hubs',
       );

@@ -9,8 +9,13 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { SignInDto } from './dto';
 import { IResponse } from 'src/interfaces';
-import * as argon from 'argon2';
-import { JwtHelper, normalizeAccountRole } from 'src/common/helpers';
+import {
+  JwtHelper,
+  hashPassword,
+  normalizeAccountRole,
+  passwordNeedsRehash,
+  verifyPassword,
+} from 'src/common/helpers';
 import { Admin } from './schema/user.schema';
 
 @Injectable()
@@ -30,13 +35,18 @@ export class AuthService {
         );
       }
 
-      const passMatches = await argon.verify(
+      const passMatches = await verifyPassword(
         admin.password,
         signInDto.password,
       );
 
       if (!passMatches) {
         throw new UnauthorizedException('Invalid login credentials');
+      }
+
+      if (passwordNeedsRehash(admin.password)) {
+        admin.password = await hashPassword(signInDto.password);
+        await admin.save();
       }
 
       const canonicalRole = normalizeAccountRole(admin.role);

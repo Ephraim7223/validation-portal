@@ -1,4 +1,5 @@
 import {
+  IsArray,
   IsBoolean,
   IsDateString,
   IsEmail,
@@ -64,6 +65,11 @@ export class CreateUserDto {
   @IsString()
   @IsNotEmpty()
   role: string;
+
+  @ApiPropertyOptional({ example: 'Software Engineer' })
+  @IsString()
+  @IsOptional()
+  staffType?: string;
 
   @ApiProperty({
     description: 'Paystack reference confirmed by POST /payments/verify',
@@ -136,6 +142,11 @@ export class ApproveUserDto {
   @IsNotEmpty()
   role: string;
 
+  @ApiPropertyOptional({ example: 'Software Engineer' })
+  @IsString()
+  @IsOptional()
+  staffType?: string;
+
   @ApiProperty({
     description: 'Paystack reference confirmed by POST /payments/verify',
   })
@@ -145,6 +156,13 @@ export class ApproveUserDto {
 
   @ApiProperty({ type: 'string', format: 'binary' })
   profilePic: Express.Multer.File;
+}
+
+export class UpdateStaffTypesDto {
+  @ApiProperty({ example: ['Software Engineer', 'Accountant'], type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  staffTypes: string[];
 }
 
 export class ScheduleInterviewDto {

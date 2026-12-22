@@ -23,6 +23,7 @@ import {
   dispatchMail,
   canonicalPersonnelRole,
   isAdminRole,
+  isOrganisationRole,
   normalizeAccountRole,
   formatExportDate,
   toCsv,
@@ -39,6 +40,7 @@ import {
   phoneMatchesStored,
 } from 'src/utils/phone.util';
 import { validateApplicantFields } from 'src/utils/applicant.validation';
+import { mergeStaffType, normalizeStaffType } from 'src/utils/staff-types';
 import { PaymentsService } from 'src/payments/payments.service';
 
 @Injectable()
@@ -76,7 +78,7 @@ export class UserService {
   ) {
     if (isAdminRole(actor?.role)) return;
     if (
-      normalizeAccountRole(actor?.role) === 'hub' &&
+      isOrganisationRole(actor?.role) &&
       this.memberHubId(user) === String(actor._id)
     ) {
       return;
@@ -320,6 +322,8 @@ export class UserService {
       await this.hubModel.updateOne({ _id: hubRecord._id }, { userCount });
 
       this.logger.log(`Creating new user...`);
+      const staffType = normalizeStaffType(createUserDto.staffType);
+
       const newUser = await this.userModel.create({
         ...createUserDto,
         hub: hubRecord._id,
@@ -327,6 +331,7 @@ export class UserService {
         phoneNumber: checked.phoneDigits,
         profilePic: profilePic.secure_url,
         age,
+        staffType,
         userID: generateUserID(createUserDto.role),
       });
 
@@ -337,8 +342,11 @@ export class UserService {
 
       if (!hubRecord.hubs_users.includes(newUser._id)) {
         hubRecord.hubs_users.push(newUser._id);
-        await hubRecord.save();
       }
+      if (staffType) {
+        hubRecord.staffTypes = mergeStaffType(hubRecord.staffTypes, staffType);
+      }
+      await hubRecord.save();
 
       this.logger.log(`Sending successful application email (background)`);
       dispatchMail('user-register', () =>
@@ -348,6 +356,15 @@ export class UserService {
           newUser.email,
         ),
       );
+      if (hubRecord.email) {
+        dispatchMail('user-register-org', () =>
+          ApplicationMail.notifyOrganisation(
+            hubRecord.hubName,
+            hubRecord.email,
+            `${newUser.firstName} ${newUser.lastName}`.trim(),
+          ),
+        );
+      }
 
       await this.payments.finishMemberPayment(paymentReference, newUser._id);
 
@@ -368,7 +385,11 @@ export class UserService {
 
   async getAllUsers() {
     try {
-      const users = await this.userModel.find().populate('hub').lean();
+      const users = await this.userModel
+        .find()
+        .populate('hub')
+        .sort({ createdAt: -1 })
+        .lean();
       return {
         statusCode: 200,
         message: 'Users retrieved successfully',
@@ -667,6 +688,85 @@ export class UserService {
     }
   }
 
+  async getStacksCountForHub(hubId: string) {
+    if (!this.isValidObjectId(hubId)) {
+      throw new BadRequestException('Invalid organisation ID format');
+    }
+
+    const hubExists = await this.hubModel.exists({ _id: hubId });
+    if (!hubExists) {
+      throw new NotFoundException('Organisation not found');
+    }
+
+    const userStacks = await this.userModel
+      .find({ hub: hubId, isDeleted: { $ne: true } })
+      .select('Stack')
+      .exec();
+    const stackCounts = userStacks.reduce((counts, user) => {
+      const stack = user.Stack;
+      if (!counts[stack]) {
+        counts[stack] = 0;
+      }
+      counts[stack]++;
+      return counts;
+    }, {} as Record<string, number>);
+
+    return {
+      statusCode: 200,
+      message: 'Stacks count retrieved successfully',
+      data: stackCounts,
+      error: null,
+    };
+  }
+
+  async getUsersCountByRoleAndMonthForHub(hubId: string) {
+    if (!this.isValidObjectId(hubId)) {
+      throw new BadRequestException('Invalid organisation ID format');
+    }
+
+    const hubExists = await this.hubModel.exists({ _id: hubId });
+    if (!hubExists) {
+      throw new NotFoundException('Organisation not found');
+    }
+
+    const currentYear = new Date().getFullYear();
+    const roles = ['Intern', 'Private', 'Freelancer'];
+    const userCountsByRoleAndMonth = [];
+
+    for (const role of roles) {
+      const roleUsers = await this.userModel
+        .find({
+          hub: hubId,
+          role,
+          isDeleted: { $ne: true },
+          createdAt: {
+            $gte: new Date(`${currentYear}-01-01`),
+            $lt: new Date(`${currentYear + 1}-01-01`),
+          },
+        })
+        .exec();
+
+      const countsByMonth = Array.from({ length: 12 }, () => 0);
+
+      for (const user of roleUsers) {
+        const month = new Date(user.createdAt).getMonth();
+        countsByMonth[month]++;
+      }
+
+      userCountsByRoleAndMonth.push({
+        role,
+        countsByMonth,
+      });
+    }
+
+    return {
+      statusCode: 200,
+      message: 'User counts by role and month retrieved successfully',
+      data: userCountsByRoleAndMonth,
+      error: null,
+    };
+  }
+
   async getUsersByOrganisation(organisation: string) {
     try {
       const users = await this.userModel.find({ organisation });
@@ -811,7 +911,7 @@ export class UserService {
   }): Promise<string> {
     const role = actor?.accountRole || actor?.role;
     const admin = isAdminRole(role);
-    if (!admin && normalizeAccountRole(role) !== 'hub') {
+    if (!admin && !isOrganisationRole(role)) {
       throw new ForbiddenException(
         'You do not have permission to export members',
       );

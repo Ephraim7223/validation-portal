@@ -9,7 +9,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { categoryEnum } from 'src/users/schema';
 
 export class CreateHubDto {
-  @ApiProperty({ example: 'Lagos Tech Hub', description: 'Display name of the hub' })
+  @ApiProperty({ example: 'Lagos Tech Hub', description: 'Display name of the organisation' })
   @IsString()
   @IsNotEmpty()
   hubName: string;
@@ -62,7 +62,7 @@ export class CreateHubDto {
 export class SignInDto {
   @ApiProperty({
     example: 'HUB-LAG-1234',
-    description: 'Hub ID issued after verification',
+    description: 'Organisation login ID issued at signup',
   })
   @IsNotEmpty()
   @IsString()
@@ -75,7 +75,7 @@ export class SignInDto {
 }
 
 export class UpdatePaidStatusDto {
-  @ApiProperty({ example: true, description: 'Whether the hub subscription is paid' })
+  @ApiProperty({ example: true, description: 'Whether the organisation subscription is paid' })
   @IsBoolean()
   @IsNotEmpty()
   isPaid: boolean;

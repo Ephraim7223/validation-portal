@@ -19,3 +19,11 @@ export function generateHubID(hubName: string): string {
   const randomNumber = generateRandomNumber(4);
   return `${firstLetter}${secondLetter}${thirdLetter}/${randomNumber}`;
 }
+
+export function generatePartnerID(partnerName: string): string {
+  const safe = (partnerName || 'BP').replace(/[^a-zA-Z]/g, '') || 'BP';
+  const firstLetter = safe.charAt(0).toUpperCase();
+  const secondLetter = (safe.charAt(1) || 'P').toUpperCase();
+  const randomNumber = generateRandomNumber(4);
+  return `BP${firstLetter}${secondLetter}/${randomNumber}`;
+}

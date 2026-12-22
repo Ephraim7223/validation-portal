@@ -34,8 +34,9 @@ export function formatMailDate(value?: Date | string | null): string {
 }
 
 export function portalUrl(path = ''): string {
-  if (!path) return `${SITE_URL}/`;
-  return `${SITE_URL}/${path.replace(/^\//, '')}`;
+  const base = (process.env.FRONTEND_URL || SITE_URL).replace(/\/+$/, '');
+  if (!path) return `${base}/`;
+  return `${base}/${path.replace(/^\//, '')}`;
 }
 
 export function renderEmail(content: EmailContent): string {

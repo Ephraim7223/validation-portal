@@ -45,6 +45,9 @@ export class User {
   @Prop({ required: true, enum: ROLES })
   role: string;
 
+  @Prop({ default: '' })
+  staffType: string;
+
   @Prop({ default: false })
   isActive: boolean;
 

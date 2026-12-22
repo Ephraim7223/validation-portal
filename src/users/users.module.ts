@@ -7,6 +7,10 @@ import { UserService } from './users.service';
 import { JwtStrategy } from 'src/common/strategy';
 import { Admin, AdminSchema } from 'src/auth/schema';
 import { PaymentsModule } from 'src/payments/payments.module';
+import {
+  BusinessPartner,
+  BusinessPartnerSchema,
+} from 'src/business-partners/schema/business-partner.schema';
 
 @Module({
   imports: [
@@ -14,6 +18,7 @@ import { PaymentsModule } from 'src/payments/payments.module';
       { name: User.name, schema: UserSchema },
       { name: Hub.name, schema: HubSchema },
       { name: Admin.name, schema: AdminSchema },
+      { name: BusinessPartner.name, schema: BusinessPartnerSchema },
     ]),
     PaymentsModule,
   ],

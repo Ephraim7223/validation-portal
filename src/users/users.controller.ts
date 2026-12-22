@@ -150,6 +150,26 @@ export class UserController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(new JwtGuard(['admin', 'super-admin']))
   @ApiBearerAuth('JWT')
+  @Get('hub/:hubId/stacks/count')
+  @ApiOperation({ summary: 'Count users per stack for a hub' })
+  @ApiParam({ name: 'hubId' })
+  async getHubStacksCount(@Param('hubId') hubId: string) {
+    return this.userService.getStacksCountForHub(hubId);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(new JwtGuard(['admin', 'super-admin']))
+  @ApiBearerAuth('JWT')
+  @Get('hub/:hubId/count-by-role-and-month')
+  @ApiOperation({ summary: 'Aggregate hub user counts by role and month' })
+  @ApiParam({ name: 'hubId' })
+  async getHubUsersCountByRoleAndMonth(@Param('hubId') hubId: string) {
+    return this.userService.getUsersCountByRoleAndMonthForHub(hubId);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(new JwtGuard(['admin', 'super-admin']))
+  @ApiBearerAuth('JWT')
   @Get('hub/:hubId')
   @ApiOperation({ summary: 'List users belonging to a hub' })
   @ApiParam({ name: 'hubId' })

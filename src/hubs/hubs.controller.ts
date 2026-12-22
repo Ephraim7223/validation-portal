@@ -33,6 +33,7 @@ import {
   ApproveApplicationDto,
   ApproveUserDto,
   ScheduleInterviewDto,
+  UpdateStaffTypesDto,
 } from 'src/users/dto/create-user.dto';
 import { Response } from 'express';
 import { JwtGuard } from 'src/guards';
@@ -59,9 +60,9 @@ export class HubsController {
 
   @Get('check-unique')
   @ApiOperation({
-    summary: 'Check uniqueness of hub email / phone',
+    summary: 'Check uniqueness of organisation email / phone',
     description:
-      'Checks whether a hub email and/or phone already exist. Accepts `phone` or `phoneNumber` query params. At least one field is required.',
+      'Checks whether an organisation email and/or phone already exist. Accepts `phone` or `phoneNumber` query params. At least one field is required.',
   })
   @ApiQuery({ name: 'email', required: false })
   @ApiQuery({ name: 'phone', required: false, description: 'Hub phone number' })
@@ -83,9 +84,9 @@ export class HubsController {
   @HttpCode(HttpStatus.OK)
   @Post('register')
   @ApiOperation({
-    summary: 'Register a new hub',
+    summary: 'Register a new organisation',
     description:
-      'Creates a hub application with CAC and logo uploads. Password is hashed at rest and never returned in responses.',
+      'Creates an organisation application with CAC and logo uploads. Returns the organisation login ID. Password is hashed at rest and never returned in responses.',
   })
   @ApiConsumes('multipart/form-data')
   @ApiBody({ type: CreateHubDto })
@@ -172,9 +173,9 @@ export class HubsController {
   @HttpCode(HttpStatus.OK)
   @Post('login')
   @ApiOperation({
-    summary: 'Hub login',
+    summary: 'Organisation login',
     description:
-      'Authenticates with hubId + password. Returns JWT and hub profile (without password/OTP).',
+      'Authenticates with hubId + password. Returns JWT, login ID, and organisation profile (without password/OTP).',
   })
   @ApiBody({ type: SignInDto })
   @ApiResponse({ status: 200, description: 'Login successful' })
@@ -184,9 +185,22 @@ export class HubsController {
   }
 
   @HttpCode(HttpStatus.OK)
+  @UseGuards(new JwtGuard(['admin', 'super-admin']))
+  @ApiBearerAuth('JWT')
+  @Get('dashboard-stats')
+  @ApiOperation({
+    summary: 'Admin dashboard counts',
+    description:
+      'Organisation counts by category, verification status, and personnel totals.',
+  })
+  async getDashboardStats() {
+    return this.hubsService.getDashboardStats();
+  }
+
+  @HttpCode(HttpStatus.OK)
   @Get()
   @ApiOperation({
-    summary: 'List all hubs',
+    summary: 'List all organisations',
     description:
       'Public directory. Returns listing fields only, without TIN, CAC, or member records.',
   })
@@ -198,8 +212,8 @@ export class HubsController {
   @UseGuards(new JwtGuard(['admin', 'super-admin']))
   @ApiBearerAuth('JWT')
   @Patch('verify/:id')
-  @ApiOperation({ summary: 'Verify a hub account' })
-  @ApiParam({ name: 'id', description: 'Hub MongoDB ObjectId' })
+  @ApiOperation({ summary: 'Verify an organisation account' })
+  @ApiParam({ name: 'id', description: 'Organisation MongoDB ObjectId' })
   async verifyHub(@Param('id') id: string) {
     return this.hubsService.verifyHub(id);
   }
@@ -207,8 +221,8 @@ export class HubsController {
   @UseGuards(new JwtGuard(['admin', 'super-admin']))
   @ApiBearerAuth('JWT')
   @Patch('suspend/:id')
-  @ApiOperation({ summary: 'Suspend a hub' })
-  @ApiParam({ name: 'id', description: 'Hub MongoDB ObjectId' })
+  @ApiOperation({ summary: 'Suspend an organisation' })
+  @ApiParam({ name: 'id', description: 'Organisation MongoDB ObjectId' })
   async suspendHub(@Param('id') id: string) {
     return this.hubsService.suspendHub(id);
   }
@@ -216,8 +230,8 @@ export class HubsController {
   @UseGuards(new JwtGuard(['admin', 'super-admin']))
   @ApiBearerAuth('JWT')
   @Patch('unsuspend/:id')
-  @ApiOperation({ summary: 'Unsuspend a hub' })
-  @ApiParam({ name: 'id', description: 'Hub MongoDB ObjectId' })
+  @ApiOperation({ summary: 'Unsuspend an organisation' })
+  @ApiParam({ name: 'id', description: 'Organisation MongoDB ObjectId' })
   async unsuspendHub(@Param('id') id: string) {
     return this.hubsService.unsuspendHub(id);
   }
@@ -340,8 +354,8 @@ export class HubsController {
   @ApiBearerAuth('JWT')
   @Patch('payment/:id')
   @ApiOperation({
-    summary: 'Manually update hub paid / subscription status',
-    description: 'Admin correction only. Hub checkout is confirmed through POST /payments.',
+    summary: 'Manually update organisation paid / subscription status',
+    description: 'Admin correction only. Organisation checkout is confirmed through POST /payments.',
   })
   @ApiParam({ name: 'id', description: 'Hub MongoDB ObjectId' })
   async updatePaidStatus(
@@ -359,7 +373,7 @@ export class HubsController {
   @Patch('forgot-password')
   @ApiOperation({
     summary: 'Request password reset OTP',
-    description: 'Sends a 6-digit OTP to the hub email if the account exists.',
+    description: 'Sends a 6-digit OTP to the organisation email if the account exists.',
   })
   async forgotPassword(
     @Body() forgotPasswordDto: ForgotPasswordDto,
@@ -368,7 +382,7 @@ export class HubsController {
   }
 
   @Patch('reset-password')
-  @ApiOperation({ summary: 'Reset hub password with OTP' })
+  @ApiOperation({ summary: 'Reset organisation password with OTP' })
   async resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
     return this.hubsService.resetPassword(resetPasswordDto);
   }
@@ -377,21 +391,33 @@ export class HubsController {
   @UseGuards(new JwtGuard(['hub']))
   @ApiBearerAuth('JWT')
   @ApiOperation({
-    summary: 'Get authenticated hub profile',
-    description: 'Returns hub details and related users (sensitive fields excluded).',
+    summary: 'Get authenticated organisation profile',
+    description: 'Returns organisation details and related users (sensitive fields excluded).',
   })
   async getMe(@Req() req): Promise<IResponse> {
     const hubId = req.user._id;
     return this.hubsService.getMe(hubId);
   }
 
+  @Patch('staff-types')
+  @UseGuards(new JwtGuard(['hub']))
+  @ApiBearerAuth('JWT')
+  @ApiOperation({
+    summary: 'Save organisation staff types',
+    description:
+      'Lets an organisation add or replace the staff types used when registering members.',
+  })
+  async updateStaffTypes(@Req() req, @Body() body: UpdateStaffTypesDto) {
+    return this.hubsService.updateStaffTypes(req.user._id, body.staffTypes);
+  }
+
   @Get('export')
   @UseGuards(new JwtGuard(['admin', 'hub']))
   @ApiBearerAuth('JWT')
   @ApiOperation({
-    summary: 'Export hubs as CSV',
+    summary: 'Export organisations as CSV',
     description:
-      'Admins export every hub. A hub exports only its own registration details.',
+      'Admins export every organisation. An organisation exports only its own registration details.',
   })
   async exportHubs(@Req() req, @Res() res: Response) {
     const csv = await this.hubsService.exportHubs(req.user);
@@ -404,8 +430,8 @@ export class HubsController {
 
   // Parametric routes last so they do not shadow static paths above
   @Get(':id')
-  @ApiOperation({ summary: 'Get a single hub by id' })
-  @ApiParam({ name: 'id', description: 'Hub MongoDB ObjectId' })
+  @ApiOperation({ summary: 'Get a single organisation by id' })
+  @ApiParam({ name: 'id', description: 'Organisation MongoDB ObjectId' })
   async getSingleHub(@Param('id') id: string, @Req() req) {
     return this.hubsService.getSingleHub(
       id,
@@ -416,8 +442,8 @@ export class HubsController {
   @UseGuards(new JwtGuard(['admin', 'super-admin']))
   @ApiBearerAuth('JWT')
   @Delete(':id')
-  @ApiOperation({ summary: 'Delete a hub by id' })
-  @ApiParam({ name: 'id', description: 'Hub MongoDB ObjectId' })
+  @ApiOperation({ summary: 'Delete an organisation by id' })
+  @ApiParam({ name: 'id', description: 'Organisation MongoDB ObjectId' })
   async deleteHub(@Param('id') id: string) {
     return this.hubsService.deleteHub(id);
   }
