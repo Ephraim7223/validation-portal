@@ -14,7 +14,7 @@ export class UserUnSuspensionMail {
       greeting: `Dear ${firstName} ${lastName},`,
       paragraphs: [
         `Your membership with ${hub} is active again.`,
-        'Contact your hub if you still cannot use your ID.',
+        'Contact your organisation if you still cannot use your ID.',
       ],
     });
 

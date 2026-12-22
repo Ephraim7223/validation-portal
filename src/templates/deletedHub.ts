@@ -5,10 +5,10 @@ export class DeletedHubMail {
   static async mail(hubName: string, email: string) {
     const html = renderEmail({
       eyebrow: 'Account',
-      title: 'Your hub account was removed',
+      title: 'Your organisation account was removed',
       greeting: `Dear ${hubName},`,
       paragraphs: [
-        'Your hub account has been deleted and can no longer be used to sign in.',
+        'Your organisation account has been deleted and can no longer be used to sign in.',
         'Reply to this email if you need this reviewed.',
       ],
     });
@@ -16,7 +16,7 @@ export class DeletedHubMail {
     return mailTransport(
       process.env.GMAIL_NAME,
       email,
-      'Your hub account was removed',
+      'Your organisation account was removed',
       html,
     );
   }

@@ -8,7 +8,7 @@ export class ExpiryMail {
       title: 'Your subscription is ending soon',
       greeting: `Dear ${hubName},`,
       paragraphs: [
-        `Your hub subscription will lapse in ${remainingDays} day${remainingDays === 1 ? '' : 's'}. Renew it to keep managing members.`,
+        `Your organisation subscription will lapse in ${remainingDays} day${remainingDays === 1 ? '' : 's'}. Renew it to keep managing members.`,
       ],
       details: [
         {
@@ -22,7 +22,7 @@ export class ExpiryMail {
     return mailTransport(
       process.env.GMAIL_NAME,
       email,
-      'Your hub subscription is ending soon',
+      'Your organisation subscription is ending soon',
       html,
     );
   }

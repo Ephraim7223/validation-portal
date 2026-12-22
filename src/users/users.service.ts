@@ -287,7 +287,7 @@ export class UserService {
       this.logger.log(`Checking if hub exists...`);
       const hubRecord = await this.hubModel.findOne({ hubName: hub });
       if (!hubRecord) {
-        throw new BadRequestException('Hub does not exist.');
+        throw new BadRequestException('Organisation does not exist.');
       }
 
       const paymentReference = createUserDto.paymentReference;
@@ -513,7 +513,9 @@ export class UserService {
 
   async getUsersByHub(hubId: string) {
     try {
-      const users = await this.userModel.find({ hub: hubId }).populate('hub');
+      const users = await this.userModel
+        .find({ hub: hubId, isDeleted: { $ne: true } })
+        .populate('hub', 'hubName hubId');
       return {
         statusCode: 200,
         message: 'Users retrieved successfully',
@@ -832,8 +834,8 @@ export class UserService {
       'Date of birth',
       'Role',
       'Stack',
-      'Hub',
-      'Hub ID',
+      'Organisation',
+      'Organisation ID',
       'Approval',
       'Active',
       'Registration date',
@@ -856,8 +858,8 @@ export class UserService {
         'Date of birth': user.D_O_B || '',
         Role: user.role || '',
         Stack: user.Stack || '',
-        Hub: hub?.hubName || '',
-        'Hub ID': hub?.hubId || '',
+        Organisation: hub?.hubName || '',
+        'Organisation ID': hub?.hubId || '',
         Approval: user.isApproved || '',
         Active: user.isActive ? 'Yes' : 'No',
         'Registration date': formatExportDate(user.createdAt),

@@ -15,14 +15,14 @@ export class InterviewMail {
       title: 'Your interview is scheduled',
       greeting: `Dear ${firstName} ${lastName},`,
       paragraphs: [
-        'The hub has scheduled an interview for your application. Please arrive at the time below.',
+        'The organisation has scheduled an interview for your application. Please arrive at the time below.',
       ],
       details: [
         { label: 'Date', value: String(interviewDate ?? '') },
         { label: 'Time', value: interviewTime || 'To be confirmed' },
         { label: 'Location', value: interviewLocation || 'To be confirmed' },
       ],
-      note: 'Contact your hub if you need to change the time.',
+      note: 'Contact your organisation if you need to change the time.',
     });
 
     return mailTransport(

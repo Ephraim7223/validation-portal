@@ -14,7 +14,7 @@ export class DeletedMail {
       greeting: `Dear ${firstName} ${lastName},`,
       paragraphs: [
         `Your record with ${organisation} has been deleted.`,
-        'Contact the hub if you think this was a mistake.',
+        'Contact the organisation if you think this was a mistake.',
       ],
     });
 

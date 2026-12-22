@@ -24,7 +24,7 @@ export class AcceptanceMail {
       ],
       details: [
         { label: 'ID number', value: String(userID) },
-        { label: 'Hub', value: String(hub) },
+        { label: 'Organisation', value: String(hub) },
         { label: 'Role', value: String(role) },
         { label: 'Tech stack', value: String(Stack) },
         { label: 'Duration', value: `${duration} months` },
@@ -35,7 +35,7 @@ export class AcceptanceMail {
         label: 'Download ID card',
         href: portalUrl(`print-id/${_id}`),
       },
-      note: 'Keep this ID number. Your hub can help if you need a new copy of the card.',
+      note: 'Keep this ID number. Your organisation can help if you need a new copy of the card.',
     });
 
     return mailTransport(

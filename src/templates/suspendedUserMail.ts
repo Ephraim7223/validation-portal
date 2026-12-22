@@ -14,7 +14,7 @@ export class UserSuspensionMail {
       greeting: `Dear ${firstName} ${lastName},`,
       paragraphs: [
         `Your membership with ${hub} has been suspended until further notice.`,
-        'Contact your hub if you need this reviewed.',
+        'Contact your organisation if you need this reviewed.',
       ],
     });
 

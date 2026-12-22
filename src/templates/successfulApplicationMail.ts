@@ -8,7 +8,7 @@ export class ApplicationMail {
       title: 'Application received',
       greeting: `Dear ${firstName} ${lastName},`,
       paragraphs: [
-        'Your application has been sent to the hub. They will review it and contact you if an interview is needed.',
+        'Your application has been sent to the organisation. They will review it and contact you if an interview is needed.',
         'You will receive another email when a decision is made.',
       ],
       note: 'If you did not submit this application, you can ignore this message.',

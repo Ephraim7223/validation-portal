@@ -396,7 +396,7 @@ export class HubsController {
   async exportHubs(@Req() req, @Res() res: Response) {
     const csv = await this.hubsService.exportHubs(req.user);
     const ownHubOnly = !isAdminRole(req.user?.accountRole || req.user?.role);
-    const filename = ownHubOnly ? 'hub.csv' : 'hubs.csv';
+    const filename = ownHubOnly ? 'organisation.csv' : 'organisations.csv';
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(`\uFEFF${csv}`);

@@ -5,19 +5,19 @@ export class VerifiedMail {
   static async mail(email: string, hubName: string, hubId: string) {
     const html = renderEmail({
       eyebrow: 'Verification',
-      title: 'Your hub is verified',
+      title: 'Your organisation is verified',
       greeting: `Dear ${hubName},`,
       paragraphs: [
-        'Your hub has been verified. Sign in with the Hub ID below. The first sign-in asks you to complete the yearly subscription.',
+        'Your organisation has been verified. Sign in with the Organisation ID below. The first sign-in asks you to complete the yearly subscription.',
       ],
-      details: [{ label: 'Hub ID', value: hubId }],
+      details: [{ label: 'Organisation ID', value: hubId }],
       button: { label: 'Sign in', href: portalUrl('sign-in') },
     });
 
     return mailTransport(
       process.env.GMAIL_NAME,
       email,
-      'Your hub has been verified',
+      'Your organisation has been verified',
       html,
     );
   }

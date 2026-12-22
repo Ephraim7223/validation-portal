@@ -16,14 +16,14 @@ export class SubscriptionStatusMail {
       greeting: `Dear ${hubName},`,
       paragraphs: isPaid
         ? [
-            'Your hub subscription is active for one year. You can manage members from your dashboard, and your registration certificate is ready.',
+            'Your organisation subscription is active for one year. You can manage members from your dashboard, and your registration certificate is ready.',
           ]
         : [
-            'Your hub subscription is inactive. Renew it from the dashboard to keep managing members.',
+            'Your organisation subscription is inactive. Renew it from the dashboard to keep managing members.',
           ],
       details: [
         { label: 'Status', value: isPaid ? 'Active' : 'Inactive' },
-        { label: 'Plan', value: 'Yearly hub subscription' },
+        { label: 'Plan', value: 'Yearly organisation subscription' },
         { label: 'Registration date', value: formatMailDate(registeredAt) },
         { label: 'Expiry date', value: formatMailDate(expiresAt) },
       ],
@@ -41,7 +41,7 @@ export class SubscriptionStatusMail {
     return mailTransport(
       process.env.GMAIL_NAME,
       email,
-      isPaid ? 'Your hub subscription is active' : 'Your hub subscription is inactive',
+      isPaid ? 'Your organisation subscription is active' : 'Your organisation subscription is inactive',
       html,
     );
   }

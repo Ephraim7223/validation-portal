@@ -53,9 +53,9 @@ export class PaymentsService {
     origin?: string,
   ): Promise<{ statusCode: number; message: string; data: Checkout; error: null }> {
     const hub = await this.hubModel.findById(hubId);
-    if (!hub) throw new NotFoundException('Hub not found');
+    if (!hub) throw new NotFoundException('Organisation not found');
     if (hub.isSuspended) {
-      throw new BadRequestException('This hub is suspended');
+      throw new BadRequestException('This organisation is suspended');
     }
 
     const amount = hubRegistrationFee(hub.category);
@@ -113,9 +113,9 @@ export class PaymentsService {
 
     const email = input.email.trim().toLowerCase();
     const hub = await this.hubModel.findById(input.hubId);
-    if (!hub) throw new NotFoundException('Hub not found');
+    if (!hub) throw new NotFoundException('Organisation not found');
     if (hub.isSuspended || hub.isVerified !== true) {
-      throw new BadRequestException('This hub is not accepting applications');
+      throw new BadRequestException('This organisation is not accepting applications');
     }
 
     const amount = memberRegistrationFee(role);
@@ -159,9 +159,9 @@ export class PaymentsService {
 
   async resolvePublicHub(hubName: string) {
     const name = hubName?.trim();
-    if (!name) throw new BadRequestException('Select a hub');
+    if (!name) throw new BadRequestException('Select an organisation');
     const hub = await this.hubModel.findOne({ hubName: name });
-    if (!hub) throw new NotFoundException('Hub not found');
+    if (!hub) throw new NotFoundException('Organisation not found');
     return hub;
   }
 
@@ -317,7 +317,7 @@ export class PaymentsService {
       throw new BadRequestException('Payment role does not match this application');
     }
     if (String(payment.hub) !== String(expected.hubId)) {
-      throw new BadRequestException('Payment hub does not match this application');
+      throw new BadRequestException('Payment organisation does not match this application');
     }
     if (payment.amountKobo !== toKobo(memberRegistrationFee(role))) {
       throw new BadRequestException('Payment amount does not match the registration fee');

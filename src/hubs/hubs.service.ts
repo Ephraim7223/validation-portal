@@ -220,7 +220,7 @@ export class HubService {
     if (conflicts.length) {
       const message =
         conflicts.length === 2
-          ? 'Hub with existing email or phone already exists'
+          ? 'Organisation with existing email or phone already exists'
           : conflicts[0] === 'email'
             ? 'Email already exists, please use a different email'
             : 'Phone number already exists, please use a different number';
@@ -534,7 +534,7 @@ export class HubService {
 
       const message =
         emailTaken && phoneTaken
-          ? 'Hub with existing email or phone already exists'
+          ? 'Organisation with existing email or phone already exists'
           : emailTaken
             ? 'Email already exists, please use a different email'
             : 'Phone number already exists, please use a different number';
@@ -587,7 +587,7 @@ export class HubService {
 
       response = {
         statusCode: 201,
-        message: 'hub created successfully',
+        message: 'Organisation created successfully',
         data: sanitizeDocument(newHub),
         error: null,
       };
@@ -744,7 +744,7 @@ export class HubService {
 
       const hub = await this.hubModel.findById(hubId);
       if (!hub) {
-        throw new NotFoundException('Hub not found');
+        throw new NotFoundException('Organisation not found');
       }
       hub.hubs_users.push(newUser._id);
       await hub.save();
@@ -803,7 +803,7 @@ export class HubService {
         .findOne({ hubId: signInDto.hubId })
         .select('+password');
       if (!hub) {
-        throw new UnauthorizedException('Invalid hubId');
+        throw new UnauthorizedException('Invalid organisation ID');
       }
 
       if (hub.isVerified === false) {
@@ -862,13 +862,13 @@ export class HubService {
       });
       return {
         statusCode: 200,
-        message: 'Hubs retrieved successfully',
+        message: 'Organisations retrieved successfully',
         data: withSubscription,
         error: null,
       };
     } catch (error) {
       this.logger.error(`Error retrieving hubs: ${error.message}`);
-      throw new BadRequestException('Could not retrieve hubs');
+      throw new BadRequestException('Could not retrieve organisations');
     }
   }
 
@@ -876,18 +876,18 @@ export class HubService {
     try {
       const hubToUpdate = await this.findHubByIdOrHubId(id);
       if (!hubToUpdate) {
-        throw new NotFoundException('Hub not found');
+        throw new NotFoundException('Organisation not found');
       }
 
       if (hubToUpdate.isVerified === true) {
-        throw new BadRequestException('Hub is already verified');
+        throw new BadRequestException('Organisation is already verified');
       }
 
       hubToUpdate.isVerified = true;
       const updatedHub = await hubToUpdate.save();
 
       if (!updatedHub) {
-        throw new BadRequestException('Error updating hub');
+        throw new BadRequestException('Error updating organisation');
       }
 
       dispatchMail('hub-verify', () =>
@@ -900,7 +900,7 @@ export class HubService {
 
       return {
         statusCode: 200,
-        message: 'Hub verification successful',
+        message: 'Organisation verification successful',
         data: sanitizeDocument(updatedHub),
         error: null,
       };
@@ -911,7 +911,7 @@ export class HubService {
       this.logger.error(
         `Error verifying hub: ${error instanceof Error ? error.message : error}`,
       );
-      throw new BadRequestException('Could not verify hub');
+      throw new BadRequestException('Could not verify organisation');
     }
   }
 
@@ -923,7 +923,7 @@ export class HubService {
       const hub = await this.hubModel.findById(id).select('-password -otp -otpCreatedAt -secretToken');
 
       if (!hub) {
-        throw new NotFoundException('Hub not found');
+        throw new NotFoundException('Organisation not found');
       }
 
       const subscription = await this.syncSubscription(hub);
@@ -938,7 +938,7 @@ export class HubService {
 
       return {
         statusCode: 200,
-        message: 'Hub retrieved successfully',
+        message: 'Organisation retrieved successfully',
         data: allowed
           ? full
           : toPublicHub(full as Record<string, unknown>),
@@ -947,7 +947,7 @@ export class HubService {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`Error retrieving single hub: ${error.message}`);
-      throw new BadRequestException('Could not retrieve hub');
+      throw new BadRequestException('Could not retrieve organisation');
     }
   }
 
@@ -955,20 +955,20 @@ export class HubService {
     try {
       const hubToDelete = await this.hubModel.findById(id);
       if (!hubToDelete) {
-        throw new NotFoundException('Hub not found');
+        throw new NotFoundException('Organisation not found');
       }
 
       await hubToDelete.deleteOne();
 
       return {
         statusCode: 200,
-        message: 'Hub deleted successfully',
+        message: 'Organisation deleted successfully',
         data: null,
         error: null,
       };
     } catch (error) {
       this.logger.error(`Error deleting hub: ${error.message}`);
-      throw new BadRequestException('Could not delete hub');
+      throw new BadRequestException('Could not delete organisation');
     }
   }
 
@@ -976,11 +976,11 @@ export class HubService {
     try {
       const hubToSuspend = await this.hubModel.findById(id);
       if (!hubToSuspend) {
-        throw new NotFoundException('Hub not found');
+        throw new NotFoundException('Organisation not found');
       }
 
       if (hubToSuspend.isSuspended === true) {
-        throw new BadRequestException('Hub is already suspended');
+        throw new BadRequestException('Organisation is already suspended');
       }
 
       hubToSuspend.isSuspended = true;
@@ -991,7 +991,7 @@ export class HubService {
 
       return {
         statusCode: 200,
-        message: 'Hub suspended successfully',
+        message: 'Organisation suspended successfully',
         data: sanitizeDocument(hubToSuspend),
         error: null,
       };
@@ -1000,7 +1000,7 @@ export class HubService {
         throw error;
       }
       this.logger.error(`Error suspending hub: ${error.message}`);
-      throw new BadRequestException('Could not suspend hub');
+      throw new BadRequestException('Could not suspend organisation');
     }
   }
 
@@ -1008,11 +1008,11 @@ export class HubService {
     try {
       const hubToUnsuspend = await this.hubModel.findById(id);
       if (!hubToUnsuspend) {
-        throw new NotFoundException('Hub not found');
+        throw new NotFoundException('Organisation not found');
       }
 
       if (hubToUnsuspend.isSuspended === false) {
-        throw new BadRequestException('Hub is not suspended');
+        throw new BadRequestException('Organisation is not suspended');
       }
 
       hubToUnsuspend.isSuspended = false;
@@ -1026,7 +1026,7 @@ export class HubService {
 
       return {
         statusCode: 200,
-        message: 'Hub unsuspended successfully',
+        message: 'Organisation unsuspended successfully',
         data: sanitizeDocument(hubToUnsuspend),
         error: null,
       };
@@ -1035,7 +1035,7 @@ export class HubService {
         throw error;
       }
       this.logger.error(`Error unsuspending hub: ${error.message}`);
-      throw new BadRequestException('Could not unsuspend hub');
+      throw new BadRequestException('Could not unsuspend organisation');
     }
   }
 
@@ -1061,7 +1061,7 @@ export class HubService {
       return {
         statusCode: 404,
         message:
-          'No user found with this id or the user does not belong to this hub',
+          'No user found with this id or the user does not belong to this organisation',
         data: null,
         error: null,
       };
@@ -1114,7 +1114,7 @@ export class HubService {
       if (!hub) {
         return {
           statusCode: 404,
-          message: 'Hub not found',
+          message: 'Organisation not found',
           data: null,
           error: null,
         };
@@ -1179,7 +1179,7 @@ export class HubService {
       return {
         statusCode: 404,
         message:
-          'No user found with this ID or the user does not belong to this hub',
+          'No user found with this ID or the user does not belong to this organisation',
         data: null,
         error: null,
       };
@@ -1209,7 +1209,7 @@ export class HubService {
       if (!hub) {
         return {
           statusCode: 404,
-          message: 'Hub not found',
+          message: 'Organisation not found',
           data: null,
           error: null,
         };
@@ -1258,7 +1258,7 @@ export class HubService {
       const hub = await this.hubModel.findById(hubId).populate('hubs_users');
       // .exec();
       if (!hub) {
-        throw new NotFoundException('Hub not found');
+        throw new NotFoundException('Organisation not found');
       }
 
       const usersPendingInterview = hub.hubs_users.filter((user: any) => {
@@ -1284,7 +1284,7 @@ export class HubService {
   async getUsersUnderHub(hubId: string) {
     try {
       if (!this.isValidObjectId(hubId)) {
-        throw new BadRequestException('Invalid hub ID format');
+        throw new BadRequestException('Invalid organisation ID format');
       }
 
       const [hubExists, usersUnderHub] = await Promise.all([
@@ -1293,7 +1293,7 @@ export class HubService {
       ]);
 
       if (!hubExists) {
-        throw new NotFoundException('Hub not found');
+        throw new NotFoundException('Organisation not found');
       }
 
       return {
@@ -1320,7 +1320,7 @@ export class HubService {
       const user = await this.userModel.findOne({ _id: userId, hub: hubId });
       if (!user) {
         throw new NotFoundException(
-          'User not found or does not belong to this hub',
+          'User not found or does not belong to this organisation',
         );
       }
       return {
@@ -1452,7 +1452,7 @@ export class HubService {
       String(actor._id) !== String(hubId)
     ) {
       throw new ForbiddenException(
-        'You can only update your own hub subscription',
+        'You can only update your own organisation subscription',
       );
     }
 
@@ -1460,7 +1460,7 @@ export class HubService {
     const hub = await this.hubModel.findById(hubId);
 
     if (!hub) {
-      throw new NotFoundException('Hub not found');
+      throw new NotFoundException('Organisation not found');
     }
 
     if (isPaid) {
@@ -1489,7 +1489,7 @@ export class HubService {
 
     return {
       statusCode: 200,
-      message: 'Hub payment status updated successfully',
+      message: 'Organisation payment status updated successfully',
       data: {
         ...sanitizeDocument(hub),
         isPaid: hub.isPaid,
@@ -1501,7 +1501,7 @@ export class HubService {
 
   async getMe(hubId: string): Promise<IResponse> {
     if (!this.isValidObjectId(hubId)) {
-      throw new BadRequestException('Invalid hub ID format');
+      throw new BadRequestException('Invalid organisation ID format');
     }
 
     const hub = await this.hubModel.findById(hubId).select({
@@ -1511,7 +1511,7 @@ export class HubService {
     });
 
     if (!hub) {
-      throw new NotFoundException('Hub not found');
+      throw new NotFoundException('Organisation not found');
     }
 
     const hubUsers = await this.userModel.find({ hub: hubId }).select({
@@ -1524,7 +1524,7 @@ export class HubService {
 
     return {
       statusCode: 200,
-      message: 'Hub details retrieved successfully',
+      message: 'Organisation details retrieved successfully',
       data: {
         hub: {
           ...sanitizeDocument(hub.toObject()),
@@ -1556,8 +1556,8 @@ export class HubService {
       .lean();
 
     const headers = [
-      'Hub name',
-      'Hub ID',
+      'Organisation name',
+      'Organisation ID',
       'Email',
       'Phone',
       'Category',
@@ -1581,8 +1581,8 @@ export class HubService {
         const active = this.subscriptionIsActive(hub);
         const expiry = active ? this.subscriptionExpiry(hub.paidAt) : null;
         return {
-          'Hub name': hub.hubName || '',
-          'Hub ID': hub.hubId || '',
+          'Organisation name': hub.hubName || '',
+          'Organisation ID': hub.hubId || '',
           Email: hub.email || '',
           Phone: hub.phone || '',
           Category: hub.category || '',

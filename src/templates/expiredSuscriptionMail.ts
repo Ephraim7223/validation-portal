@@ -8,7 +8,7 @@ export class SubscriptionExpiryMail {
       title: 'Your subscription has expired',
       greeting: `Dear ${hubName},`,
       paragraphs: [
-        'Your yearly hub subscription has ended. Renew it to continue using the dashboard.',
+        'Your yearly organisation subscription has ended. Renew it to continue using the dashboard.',
       ],
       button: { label: 'Open the portal', href: portalUrl('sign-in') },
     });
@@ -16,7 +16,7 @@ export class SubscriptionExpiryMail {
     return mailTransport(
       process.env.GMAIL_NAME,
       email,
-      'Your hub subscription has expired',
+      'Your organisation subscription has expired',
       html,
     );
   }
