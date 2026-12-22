@@ -21,7 +21,23 @@ export class CloudinaryService {
     });
   }
 
-  async delete(publicId: string) {
-    return v2.uploader.destroy(publicId);
+  async delete(
+    publicId: string,
+    resourceType: 'image' | 'raw' | 'video' = 'image',
+  ) {
+    if (!publicId) return null;
+
+    const primary = await v2.uploader.destroy(publicId, {
+      resource_type: resourceType,
+    });
+
+    if (primary?.result === 'ok' || resourceType !== 'image') {
+      return primary;
+    }
+
+    const raw = await v2.uploader.destroy(publicId, { resource_type: 'raw' });
+    if (raw?.result === 'ok') return raw;
+
+    return primary;
   }
 }

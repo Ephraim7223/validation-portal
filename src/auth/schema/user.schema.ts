@@ -22,6 +22,12 @@ export class Admin {
 
   @Prop({ default: 'admin' })
   role?: string;
+
+  @Prop({ default: null, select: false })
+  otp?: string;
+
+  @Prop({ type: Date, default: undefined, select: false })
+  otpCreatedAt?: Date;
 }
 
 export const AdminSchema = SchemaFactory.createForClass(Admin);

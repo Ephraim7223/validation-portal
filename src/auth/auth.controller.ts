@@ -1,6 +1,6 @@
-import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, Patch, Post } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { SignInDto } from './dto';
+import { ForgotPasswordDto, ResetPasswordDto, SignInDto } from './dto';
 import { IResponse } from 'src/interfaces';
 import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
@@ -36,5 +36,24 @@ export class AuthController {
   @ApiResponse({ status: 404, description: 'Admin email not found' })
   async signIn(@Body() signInDto: SignInDto): Promise<IResponse> {
     return await this.authService.signIn(signInDto);
+  }
+
+  @Patch('forgot-password')
+  @ApiOperation({
+    summary: 'Request admin password reset OTP',
+    description: 'Sends a 6-digit OTP to the admin email if the account exists.',
+  })
+  async forgotPassword(
+    @Body() forgotPasswordDto: ForgotPasswordDto,
+  ): Promise<IResponse> {
+    return this.authService.forgotPassword(forgotPasswordDto);
+  }
+
+  @Patch('reset-password')
+  @ApiOperation({ summary: 'Reset admin password with OTP' })
+  async resetPassword(
+    @Body() resetPasswordDto: ResetPasswordDto,
+  ): Promise<IResponse> {
+    return this.authService.resetPassword(resetPasswordDto);
   }
 }

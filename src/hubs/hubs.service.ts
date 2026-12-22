@@ -597,6 +597,8 @@ export class HubService {
         password: hashedPassword,
         CAC: CAC.secure_url,
         logo: logo.secure_url,
+        cacPublicId: CAC.public_id,
+        logoPublicId: logo.public_id,
       });
 
       this.logger.log(`sending success email (background)`);

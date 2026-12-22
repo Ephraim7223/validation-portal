@@ -25,6 +25,9 @@ export class Hub {
   @Prop({ required: true })
   logo: string;
 
+  @Prop()
+  logoPublicId?: string;
+
   @Prop({ required: true })
   address: string;
 
@@ -33,6 +36,9 @@ export class Hub {
 
   @Prop({ required: true })
   CAC: string;
+
+  @Prop()
+  cacPublicId?: string;
 
   @Prop({})
   hubId: string;

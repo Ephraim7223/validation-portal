@@ -10,6 +10,7 @@ import { HealthModule } from './health/health.module';
 import { PaymentsModule } from './payments/payments.module';
 import { OrganisationsModule } from './organisations/organisations.module';
 import { BusinessPartnersModule } from './business-partners/business-partners.module';
+import { CommunicationsModule } from './communications/communications.module';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { envValidationSchema } from './common/config/env.validation';
@@ -49,6 +50,7 @@ import { envValidationSchema } from './common/config/env.validation';
     BusinessPartnersModule,
     AuthModule,
     UsersModule,
+    CommunicationsModule,
     CloudinaryModule,
     CronModule,
   ],
