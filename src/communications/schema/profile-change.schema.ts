@@ -23,8 +23,12 @@ export class ProfileChangeRequest {
   @Prop({ required: true, index: true })
   hubId: string;
 
-  @Prop({ required: true, default: 'pending', enum: ['pending', 'approved', 'rejected'] })
-  status: 'pending' | 'approved' | 'rejected';
+  @Prop({
+    required: true,
+    default: 'pending',
+    enum: ['pending', 'approved', 'rejected', 'superseded'],
+  })
+  status: 'pending' | 'approved' | 'rejected' | 'superseded';
 
   @Prop({ type: Object, required: true })
   changes: ProfileFields;

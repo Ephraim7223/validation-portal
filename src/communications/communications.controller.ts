@@ -113,6 +113,16 @@ export class CommunicationsController {
     return this.communications.getMyProfileChange(req.user);
   }
 
+  @Get('profile-changes/me/history')
+  @UseGuards(new JwtGuard(['hub']))
+  @ApiBearerAuth('JWT')
+  @ApiOperation({
+    summary: 'List the organisation profile change history',
+  })
+  myProfileChangeHistory(@Req() req) {
+    return this.communications.getMyProfileChangeHistory(req.user);
+  }
+
   @Get('profile-changes')
   @UseGuards(new JwtGuard(['admin', 'super-admin']))
   @ApiBearerAuth('JWT')

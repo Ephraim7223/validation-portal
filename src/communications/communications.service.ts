@@ -453,6 +453,9 @@ export class CommunicationsService {
     if (existing) {
       await this.deleteStoredFile(existing.changes?.logo);
       await this.deleteStoredFile(existing.changes?.CAC);
+      existing.status = 'superseded';
+      existing.reviewedAt = new Date();
+      await existing.save();
     }
 
     if (logoFile) changes.logo = await this.uploadFile(logoFile);
@@ -467,18 +470,12 @@ export class CommunicationsService {
       CAC: this.fileFromHub(hub.CAC, hub.cacPublicId),
     };
 
-    const request = existing
-      ? await this.profileChangeModel.findByIdAndUpdate(
-          existing._id,
-          { changes, previous, status: 'pending', rejectionReason: undefined },
-          { new: true },
-        )
-      : await this.profileChangeModel.create({
-          hubId,
-          status: 'pending',
-          changes,
-          previous,
-        });
+    const request = await this.profileChangeModel.create({
+      hubId,
+      status: 'pending',
+      changes,
+      previous,
+    });
 
     await this.notifyAllAdmins({
       title: 'Profile update awaiting approval',
@@ -511,6 +508,27 @@ export class CommunicationsService {
         ? 'Pending profile change retrieved'
         : 'No pending profile change',
       data: request ? sanitizeDocument(request) : null,
+      error: null,
+    };
+  }
+
+  async getMyProfileChangeHistory(actor: Actor) {
+    if (!isOrganisationRole(this.actorRole(actor))) {
+      throw new ForbiddenException(
+        'Only an organisation can view this change history',
+      );
+    }
+
+    const requests = await this.profileChangeModel
+      .find({ hubId: this.actorId(actor) })
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .lean();
+
+    return {
+      statusCode: 200,
+      message: 'Profile change history retrieved',
+      data: sanitizeDocument(requests),
       error: null,
     };
   }
